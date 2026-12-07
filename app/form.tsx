@@ -185,7 +185,9 @@ const USOS_ACTUALES = [
 
 const SIDEBAR_ITEMS: { icon: any; label: string; route: string; description: string }[] = [
   { icon: "upload-cloud", label: "Cola de subida",    route: "/queue",         description: "Ver estado de los envíos"  },
-  { icon: "search",       label: "Buscar registros",  route: "/search",        description: "Consultar actas existentes"},
+  // Oculto (2026-12-07) hasta que Social decida si la app debe buscar actas;
+  // la pantalla /search sigue en el código. Ver PENDIENTES.md.
+  // { icon: "search",       label: "Buscar registros",  route: "/search",        description: "Consultar actas existentes"},
   { icon: "users",        label: "Crear usuario",     route: "/createUser",    description: "Solo administradores"      },
   { icon: "settings",     label: "Gestionar usuarios",route: "/userManagement",description: "Solo administradores"      },
 ];

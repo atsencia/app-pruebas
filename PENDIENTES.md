@@ -1,5 +1,21 @@
 # Pendientes — app-vecindad
 
+## "Buscar registros" oculto: falta la decisión de Social
+
+El 2026-12-07 se ocultó la entrada "Buscar registros" del menú lateral
+(`SIDEBAR_ITEMS` en `app/form.tsx`, línea comentada). La pantalla `app/search.tsx`
+sigue en el código y ya tiene la corrección del error al abrirla (antes consultaba
+con la búsqueda vacía y el backend respondía 400).
+
+Al ocultarla también quedan sin acceso desde la app **"Actas devueltas"** y el
+**envío del link de firma** desde una tarjeta, que viven en esa misma pantalla.
+
+- [ ] Social decide: ¿la app debe buscar/consultar actas, o eso queda solo en el panel web?
+- [ ] Si se mantiene: descomentar la línea en `SIDEBAR_ITEMS` y decidir qué ve cada
+      rol (hoy el backend da todas a admin y solo las propias al resto).
+- [ ] Si no: ¿"Actas devueltas" necesita otro acceso en la app (p. ej. en la pantalla
+      de inicio) para que el gestor corrija las que Social le devuelve?
+
 ## Respaldo local de fotos/videos/PDFs (módulo nativo `actas-storage`)
 
 Estado al 2026-09-21: el módulo Kotlin compila (`:actas-storage:compileDebugKotlin`
