@@ -189,6 +189,8 @@ export default function SignaturePad({ onSignatureChange, nombre = "" }: Props) 
             pressed && { opacity: 0.6 },
           ]}
           onPress={firmarConNombre}
+          accessibilityRole="button"
+          accessibilityLabel="Firmar con el nombre"
         >
           <Feather name="type" size={14} color={C.primary} />
           <Text style={styles.nombreBtnText}>Firmar con el nombre</Text>
@@ -196,6 +198,8 @@ export default function SignaturePad({ onSignatureChange, nombre = "" }: Props) 
         <Pressable
           style={({ pressed }) => [styles.clearBtn, pressed && { opacity: 0.6 }]}
           onPress={clearSignature}
+          accessibilityRole="button"
+          accessibilityLabel="Limpiar firma"
         >
           <Feather name="trash-2" size={14} color={C.error} />
           <Text style={styles.clearText}>Limpiar</Text>
@@ -210,11 +214,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   padWrapper: {
-    height: 150,
-    backgroundColor: "#EFF3F8",
-    borderRadius: 12,
+    height: 170,
+    backgroundColor: "#F7F7F7",
+    borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: "#CBD5E1",
+    borderColor: "#B0B0B0",
     borderStyle: "dashed",
     overflow: "hidden",
     justifyContent: "center",
@@ -255,17 +259,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: C.primary,
   },
   nombreBtnActivo: {
-    backgroundColor: "#E8EFF6",
+    backgroundColor: "#F7F7F7",
   },
   nombreBtnText: {
-    fontSize: 12,
+    fontSize: 14,
     color: C.primary,
     fontFamily: "Inter_600SemiBold",
   },
@@ -273,12 +277,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    minHeight: 48,
+    paddingHorizontal: 12,
   },
   clearText: {
-    fontSize: 12,
-    color: C.error,
-    fontFamily: "Inter_500Medium",
+    fontSize: 14,
+    color: "#601200",
+    fontFamily: "Inter_600SemiBold",
   },
 });

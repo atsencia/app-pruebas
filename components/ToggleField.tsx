@@ -1,8 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, Switch, Platform } from "react-native";
-import Colors from "@/constants/colors";
+import { colors as T } from "@/constants/theme";
 
-const C = Colors.light;
 
 interface Props {
   label: string;
@@ -23,9 +22,11 @@ export default function ToggleField({ label, description, value, onChange }: Pro
       <Switch
         value={value}
         onValueChange={onChange}
-        trackColor={{ false: C.border, true: C.accent }}
-        thumbColor={Platform.OS === "android" ? (value ? "#fff" : "#f4f3f4") : undefined}
-        ios_backgroundColor={C.border}
+        trackColor={{ false: "#D9D9D9", true: T.lime }}
+        thumbColor={Platform.OS === "android" ? (value ? T.primary : "#fff") : undefined}
+        ios_backgroundColor="#D9D9D9"
+        accessibilityLabel={label}
+        accessibilityRole="switch"
       />
     </View>
   );
@@ -36,22 +37,23 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingVertical: 4,
+    paddingVertical: 8,
+    minHeight: 48,
   },
   textBlock: {
     flex: 1,
     gap: 2,
   },
   label: {
-    fontSize: 14,
+    fontSize: 16,
     fontFamily: "Inter_500Medium",
-    color: C.text,
-    lineHeight: 20,
+    color: T.text,
+    lineHeight: 22,
   },
   description: {
-    fontSize: 11,
+    fontSize: 13,
     fontFamily: "Inter_400Regular",
-    color: C.textSecondary,
-    lineHeight: 16,
+    color: T.textSecondary,
+    lineHeight: 18,
   },
 });

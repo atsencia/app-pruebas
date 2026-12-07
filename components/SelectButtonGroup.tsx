@@ -31,6 +31,9 @@ export default function SelectButtonGroup({ options, value, onChange }: Props) {
               pressed && !selected && styles.optionPressed,
             ]}
             onPress={() => onChange(opt.value)}
+            accessibilityRole="button"
+            accessibilityLabel={opt.label}
+            accessibilityState={{ selected }}
           >
             {opt.icon && (
               <Feather
@@ -62,12 +65,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: C.border,
-    backgroundColor: C.inputBg,
+    minHeight: 48,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#EBEBEB",
+    backgroundColor: "#fff",
   },
   optionSelected: {
     backgroundColor: C.primary,
@@ -77,7 +80,7 @@ const styles = StyleSheet.create({
     opacity: 0.75,
   },
   optionText: {
-    fontSize: 13,
+    fontSize: 15,
     fontFamily: "Inter_500Medium",
     color: C.textSecondary,
   },

@@ -213,6 +213,8 @@
           <Pressable
             style={({ pressed }) => [styles.emptyBtn, pressed && { opacity: 0.8 }]}
             onPress={showOptions}
+            accessibilityRole="button"
+            accessibilityLabel="Agregar fotos"
           >
             <View style={styles.emptyIconBg}>
               <Feather name="camera" size={26} color={C.primary} />
@@ -248,7 +250,9 @@
                   <Pressable
                     style={styles.removeBtn}
                     onPress={() => removePhoto(index)}
-                    hitSlop={6}
+                    hitSlop={14}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Quitar foto ${index + 1}`}
                   >
                     <Feather name="x" size={11} color="#fff" />
                   </Pressable>
@@ -285,7 +289,9 @@
                 <Pressable
                   style={styles.gridRemoveBtn}
                   onPress={() => removePhoto(index)}
-                  hitSlop={4}
+                  hitSlop={13}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Quitar foto ${index + 1}`}
                 >
                   <Feather name="x" size={12} color="#fff" />
                 </Pressable>
@@ -295,6 +301,8 @@
             <Pressable
               style={({ pressed }) => [styles.addTile, pressed && { opacity: 0.7 }]}
               onPress={showOptions}
+              accessibilityRole="button"
+              accessibilityLabel="Añadir foto"
             >
               <Feather name="plus" size={22} color={C.primary} />
               <Text style={styles.addTileText}>Añadir</Text>
@@ -307,6 +315,8 @@
           <Pressable
             style={({ pressed }) => [styles.addMoreBtn, pressed && { opacity: 0.7 }]}
             onPress={showOptions}
+            accessibilityRole="button"
+            accessibilityLabel="Agregar otra foto"
           >
             <Feather name="plus" size={16} color={C.primary} />
             <Text style={styles.addMoreText}>
@@ -331,22 +341,22 @@
 
   /* ====================== STYLES ====================== */
   const THUMB     = 80;
-  const TILE_SIZE = 100;
+  const TILE_SIZE = 104;
 
   const styles = StyleSheet.create({
     container: { gap: 12 },
 
     photoRow: {
       flexDirection: "row", gap: 12, alignItems: "flex-start",
-      backgroundColor: C.inputBg, borderRadius: 12,
-      borderWidth: 1.5, borderColor: C.border, padding: 10,
+      backgroundColor: "#fff", borderRadius: 12,
+      borderWidth: 1, borderColor: "#EBEBEB", padding: 10,
     },
     thumbWrapper: { position: "relative", width: THUMB, height: THUMB, flexShrink: 0 },
-    thumb:        { width: THUMB, height: THUMB, borderRadius: 8 },
+    thumb:        { width: THUMB, height: THUMB, borderRadius: 12 },
     removeBtn: {
       position: "absolute", top: -6, right: -6,
-      width: 20, height: 20, borderRadius: 10,
-      backgroundColor: "rgba(0,0,0,0.65)",
+      width: 22, height: 22, borderRadius: 11,
+      backgroundColor: "rgba(15,34,56,0.85)",
       justifyContent: "center", alignItems: "center",
     },
     thumbBadge: {
@@ -358,64 +368,64 @@
 
     descContainer: { flex: 1, gap: 4 },
     descLabel: {
-      fontSize: 10, fontFamily: "Inter_600SemiBold",
-      color: C.textSecondary, textTransform: "uppercase", letterSpacing: 0.5,
+      fontSize: 13, fontFamily: "Inter_600SemiBold",
+      color: C.textSecondary,
     },
     descInput: {
-      backgroundColor: "#fff", borderRadius: 8,
-      borderWidth: 1.5, borderColor: C.border,
-      paddingHorizontal: 10, paddingVertical: 8,
-      fontSize: 13, fontFamily: "Inter_400Regular", color: C.text,
-      minHeight: 56, textAlignVertical: "top",
+      backgroundColor: "#fff", borderRadius: 12,
+      borderWidth: 1, borderColor: "#B0B0B0",
+      paddingHorizontal: 12, paddingVertical: 10,
+      fontSize: 15, fontFamily: "Inter_400Regular", color: C.text,
+      minHeight: 52, textAlignVertical: "top",
     },
 
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     gridPhotoWrapper: {
       width: TILE_SIZE, height: TILE_SIZE,
-      borderRadius: 10, overflow: "hidden", position: "relative",
+      borderRadius: 12, overflow: "hidden", position: "relative",
     },
     gridPhoto:     { width: TILE_SIZE, height: TILE_SIZE },
     gridRemoveBtn: {
       position: "absolute", top: 4, right: 4,
       width: 22, height: 22, borderRadius: 11,
-      backgroundColor: "rgba(0,0,0,0.6)",
+      backgroundColor: "rgba(15,34,56,0.85)",
       justifyContent: "center", alignItems: "center",
     },
     addTile: {
-      width: TILE_SIZE, height: TILE_SIZE, borderRadius: 10,
-      backgroundColor: "#EFF3F8", borderWidth: 1.5,
-      borderColor: C.border, borderStyle: "dashed",
+      width: TILE_SIZE, height: TILE_SIZE, borderRadius: 12,
+      backgroundColor: "#F7F7F7", borderWidth: 1.5,
+      borderColor: "#B0B0B0", borderStyle: "dashed",
       justifyContent: "center", alignItems: "center", gap: 4,
     },
-    addTileText: { fontSize: 11, fontFamily: "Inter_500Medium", color: C.primary },
+    addTileText: { fontSize: 13, fontFamily: "Inter_500Medium", color: C.primary },
 
     emptyBtn: {
       alignItems: "center", gap: 8, paddingVertical: 20,
-      backgroundColor: "#EFF3F8", borderRadius: 14,
-      borderWidth: 1.5, borderColor: C.border, borderStyle: "dashed",
+      backgroundColor: "#F7F7F7", borderRadius: 16,
+      borderWidth: 1.5, borderColor: "#B0B0B0", borderStyle: "dashed",
     },
     emptyIconBg: {
-      width: 52, height: 52, borderRadius: 14,
+      width: 52, height: 52, borderRadius: 26,
       backgroundColor: "#fff", justifyContent: "center", alignItems: "center",
     },
-    emptyTitle:    { fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text },
+    emptyTitle:    { fontSize: 16, fontFamily: "Inter_600SemiBold", color: C.text },
     emptySubtitle: {
-      fontSize: 12, fontFamily: "Inter_400Regular",
+      fontSize: 13, fontFamily: "Inter_400Regular",
       color: C.textSecondary, textAlign: "center", paddingHorizontal: 20,
     },
     emptyActions:  { flexDirection: "row", gap: 8, marginTop: 4 },
     emptyChip: {
       flexDirection: "row", alignItems: "center", gap: 4,
-      backgroundColor: "#fff", paddingHorizontal: 10, paddingVertical: 5,
-      borderRadius: 20, borderWidth: 1, borderColor: C.border,
+      backgroundColor: "#fff", paddingHorizontal: 12, paddingVertical: 6,
+      borderRadius: 999, borderWidth: 1, borderColor: "#EBEBEB",
     },
-    emptyChipText: { fontSize: 11, fontFamily: "Inter_500Medium", color: C.primary },
+    emptyChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: C.primary },
 
     addMoreBtn: {
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
-      paddingVertical: 12, borderRadius: 12,
-      borderWidth: 1.5, borderColor: C.primary + "40",
-      backgroundColor: C.primary + "08", borderStyle: "dashed",
+      minHeight: 52, borderRadius: 12,
+      borderWidth: 1.5, borderColor: "#B0B0B0",
+      backgroundColor: "#F7F7F7", borderStyle: "dashed",
     },
-    addMoreText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.primary },
+    addMoreText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.primary },
   });

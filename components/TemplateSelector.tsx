@@ -42,7 +42,7 @@ export default function TemplateSelector({ onAplicar, onGuardarActual }: Props) 
       {/* Botones de acción */}
       <View style={styles.row}>
         {templates.length > 0 && (
-          <TouchableOpacity style={styles.btnAplicar} onPress={() => setModalVisible(true)}>
+          <TouchableOpacity style={styles.btnAplicar} onPress={() => setModalVisible(true)} accessibilityRole="button" accessibilityLabel="Usar plantilla">
             <Feather name="copy" size={14} color={C.primary} />
             <Text style={styles.btnAplicarText}>Usar plantilla</Text>
             <View style={styles.badge}>
@@ -50,7 +50,7 @@ export default function TemplateSelector({ onAplicar, onGuardarActual }: Props) 
             </View>
           </TouchableOpacity>
         )}
-        <TouchableOpacity style={styles.btnGuardar} onPress={onGuardarActual}>
+        <TouchableOpacity style={styles.btnGuardar} onPress={onGuardarActual} accessibilityRole="button" accessibilityLabel="Guardar como plantilla">
           <Feather name="bookmark" size={14} color={C.textSecondary} />
           <Text style={styles.btnGuardarText}>Guardar como plantilla</Text>
         </TouchableOpacity>
@@ -74,7 +74,7 @@ export default function TemplateSelector({ onAplicar, onGuardarActual }: Props) 
               contentContainerStyle={{ gap: 8, paddingBottom: 16 }}
               renderItem={({ item }) => (
                 <View style={styles.templateItem}>
-                  <TouchableOpacity style={styles.templateMain} onPress={() => aplicar(item.id)}>
+                  <TouchableOpacity style={styles.templateMain} onPress={() => aplicar(item.id)} accessibilityRole="button" accessibilityLabel={`Aplicar plantilla ${item.nombre}`}>
                     <View style={styles.templateIconBg}>
                       <Feather name="home" size={16} color={C.primary} />
                     </View>
@@ -95,6 +95,8 @@ export default function TemplateSelector({ onAplicar, onGuardarActual }: Props) 
                     style={styles.templateDelete}
                     onPress={() => confirmarEliminar(item.id, item.nombre)}
                     hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Eliminar plantilla ${item.nombre}`}
                   >
                     <Feather name="trash-2" size={15} color={C.error} />
                   </TouchableOpacity>
@@ -120,11 +122,11 @@ const styles = StyleSheet.create({
 
   btnAplicar: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: C.primary + '12', borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 8,
-    borderWidth: 1, borderColor: C.primary + '30',
+    backgroundColor: '#fff', borderRadius: 999,
+    paddingHorizontal: 16, minHeight: 48,
+    borderWidth: 1, borderColor: C.primary,
   },
-  btnAplicarText: { fontSize: 13, fontFamily: 'Inter_500Medium', color: C.primary },
+  btnAplicarText: { fontSize: 14, fontFamily: 'Inter_500Medium', color: C.primary },
   badge: {
     backgroundColor: C.primary, borderRadius: 10,
     paddingHorizontal: 6, paddingVertical: 1, minWidth: 18, alignItems: 'center',
@@ -133,38 +135,38 @@ const styles = StyleSheet.create({
 
   btnGuardar: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: C.inputBg, borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 8,
-    borderWidth: 1, borderColor: C.border,
+    backgroundColor: '#fff', borderRadius: 999,
+    paddingHorizontal: 16, minHeight: 48,
+    borderWidth: 1, borderColor: '#EBEBEB',
   },
-  btnGuardarText: { fontSize: 13, fontFamily: 'Inter_500Medium', color: C.textSecondary },
+  btnGuardarText: { fontSize: 14, fontFamily: 'Inter_500Medium', color: C.textSecondary },
 
   // Sheet
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16,
     padding: 20, maxHeight: '70%',
   },
   sheetHandle: {
     width: 36, height: 4, borderRadius: 2,
     backgroundColor: C.border, alignSelf: 'center', marginBottom: 16,
   },
-  sheetTitle:    { fontSize: 17, fontFamily: 'Inter_700Bold', color: C.text, marginBottom: 4 },
-  sheetSubtitle: { fontSize: 13, fontFamily: 'Inter_400Regular', color: C.textSecondary, marginBottom: 16, lineHeight: 19 },
+  sheetTitle:    { fontSize: 20, fontFamily: 'Inter_700Bold', color: C.text, marginBottom: 4 },
+  sheetSubtitle: { fontSize: 14, fontFamily: 'Inter_400Regular', color: C.textSecondary, marginBottom: 16, lineHeight: 19 },
 
   templateItem: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: C.inputBg, borderRadius: 14,
-    borderWidth: 1, borderColor: C.border, overflow: 'hidden',
+    backgroundColor: '#fff', borderRadius: 12,
+    borderWidth: 1, borderColor: '#EBEBEB', overflow: 'hidden',
   },
   templateMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   templateIconBg: {
     width: 36, height: 36, borderRadius: 10,
     backgroundColor: C.primary + '15', justifyContent: 'center', alignItems: 'center',
   },
-  templateNombre: { fontSize: 14, fontFamily: 'Inter_600SemiBold', color: C.text },
-  templateMeta:   { fontSize: 11, fontFamily: 'Inter_400Regular', color: C.textSecondary, marginTop: 2 },
-  templateDelete: { padding: 14, borderLeftWidth: 1, borderLeftColor: C.border },
+  templateNombre: { fontSize: 16, fontFamily: 'Inter_600SemiBold', color: C.text },
+  templateMeta:   { fontSize: 13, fontFamily: 'Inter_400Regular', color: C.textSecondary, marginTop: 2 },
+  templateDelete: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center', padding: 14, borderLeftWidth: 1, borderLeftColor: C.border },
 
   empty: { alignItems: 'center', paddingVertical: 32, gap: 8 },
   emptyText: { fontSize: 13, fontFamily: 'Inter_400Regular', color: C.textSecondary },

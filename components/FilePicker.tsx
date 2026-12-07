@@ -80,7 +80,7 @@ export const FilePicker = ({ label, value, onChange }: FilePickerProps) => {
       <Text style={styles.label}>{label}</Text>
 
       {!value ? (
-        <TouchableOpacity style={styles.button} onPress={pick} disabled={loading}>
+        <TouchableOpacity style={styles.button} onPress={pick} disabled={loading} accessibilityRole="button" accessibilityLabel="Seleccionar PDF">
           {loading ? (
             <ActivityIndicator size="small" color={C.primary} />
           ) : (
@@ -98,7 +98,7 @@ export const FilePicker = ({ label, value, onChange }: FilePickerProps) => {
             <Text style={styles.fileName} numberOfLines={1}>{value.name}</Text>
             <Text style={styles.fileSize}>{formatSize(value.size)}</Text>
           </View>
-          <TouchableOpacity onPress={remove} hitSlop={8}>
+          <TouchableOpacity onPress={remove} hitSlop={14} accessibilityRole="button" accessibilityLabel="Quitar archivo">
             <Feather name="x-circle" size={18} color="#A32D2D" />
           </TouchableOpacity>
         </View>
@@ -116,22 +116,22 @@ export const FilePicker = ({ label, value, onChange }: FilePickerProps) => {
 
 const styles = StyleSheet.create({
   container:  { gap: 6 },
-  label:      { fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
+  label:      { fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.textSecondary },
   button:     {
     flexDirection: "row", alignItems: "center", gap: 8,
-    borderWidth: 1.5, borderColor: C.primary, borderStyle: "dashed",
-    borderRadius: 12, padding: 14, backgroundColor: C.inputBg,
+    borderWidth: 1.5, borderColor: "#B0B0B0", borderStyle: "dashed",
+    borderRadius: 12, paddingHorizontal: 14, minHeight: 56, backgroundColor: "#F7F7F7",
   },
-  buttonText: { flex: 1, color: C.primary, fontFamily: "Inter_500Medium", fontSize: 14 },
-  buttonHint: { color: C.textSecondary, fontFamily: "Inter_400Regular", fontSize: 12 },
+  buttonText: { flex: 1, color: C.primary, fontFamily: "Inter_500Medium", fontSize: 15 },
+  buttonHint: { color: C.textSecondary, fontFamily: "Inter_400Regular", fontSize: 13 },
   fileCard:   {
     flexDirection: "row", alignItems: "center", gap: 10,
-    borderWidth: 1, borderColor: C.border, borderRadius: 12,
-    padding: 12, backgroundColor: C.inputBg,
+    borderWidth: 1, borderColor: "#EBEBEB", borderRadius: 12,
+    padding: 12, backgroundColor: "#fff",
   },
   fileInfo:   { flex: 1 },
-  fileName:   { fontSize: 13, fontFamily: "Inter_500Medium", color: C.text },
-  fileSize:   { fontSize: 12, fontFamily: "Inter_400Regular", color: C.textSecondary, marginTop: 2 },
+  fileName:   { fontSize: 15, fontFamily: "Inter_500Medium", color: C.text },
+  fileSize:   { fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary, marginTop: 2 },
   errorRow:   { flexDirection: "row", alignItems: "center", gap: 4 },
-  errorText:  { fontSize: 11, fontFamily: "Inter_400Regular", color: "#A32D2D" },
+  errorText:  { fontSize: 13, fontFamily: "Inter_400Regular", color: "#601200" },
 });

@@ -7,12 +7,12 @@ import {
   Pressable,
   ActivityIndicator,
   Platform,
-  ScrollView,
   Alert,
   Animated,
   TouchableOpacity,
 } from "react-native";
 import { router } from "expo-router";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -23,6 +23,7 @@ import PhotoPickerSection from "@/components/PhotoPickerSection";
 import VideoPickerSection from "@/components/VideoPickerSection";
 import ToggleField from "@/components/ToggleField";
 import Colors from "@/constants/colors";
+import { colors as T, INPUT_HEIGHT } from "@/constants/theme";
 import { API_BASE } from "@/constants/api";
 import { useLocalSearchParams } from "expo-router";
 import { useFormStore, useBorradores  } from '../store/zustand-state';
@@ -215,9 +216,14 @@ function SelectField({ label, value, options, onChange, defaultEmpty }: SelectFi
   return (
     <View style={styles.fieldContainer}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <Pressable style={[styles.input, styles.selectBtn]} onPress={() => setOpen(!open)}>
+      <Pressable
+        style={[styles.input, styles.selectBtn, open && styles.inputFocused]}
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${displayValue}`}
+      >
         <Text style={[styles.selectBtnText, !value && { color: C.textSecondary }]}>{displayValue}</Text>
-        <Feather name={open ? "chevron-up" : "chevron-down"} size={14} color={C.textSecondary} />
+        <Feather name={open ? "chevron-up" : "chevron-down"} size={18} color={C.textSecondary} />
       </Pressable>
       {open && (
         <View style={styles.selectDropdown}>
@@ -226,14 +232,54 @@ function SelectField({ label, value, options, onChange, defaultEmpty }: SelectFi
               key={opt}
               style={[styles.selectOption, value === opt && styles.selectOptionActive]}
               onPress={() => { onChange(opt); setOpen(false); }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: value === opt }}
             >
               <Text style={[styles.selectOptionText, value === opt && styles.selectOptionTextActive]}>{opt}</Text>
-              {value === opt && <Feather name="check" size={13} color={C.primary} />}
+              {value === opt && <Feather name="check" size={16} color={C.primary} />}
             </Pressable>
           ))}
         </View>
       )}
     </View>
+  );
+}
+
+// ─────────────────────────────────────────────
+// SUB-COMPONENTE: INPUT (TextInput con borde que se oscurece al enfocar)
+// ─────────────────────────────────────────────
+
+function Input({ style, onFocus, onBlur, ...rest }: React.ComponentProps<typeof TextInput>) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <TextInput
+      {...rest}
+      style={[style, focused && styles.inputFocused]}
+      onFocus={(e) => { setFocused(true); onFocus?.(e); }}
+      onBlur={(e) => { setFocused(false); onBlur?.(e); }}
+    />
+  );
+}
+
+// ─────────────────────────────────────────────
+// SUB-COMPONENTE: ENCABEZADO DE SECCIÓN (icono en círculo + título + estado)
+// ─────────────────────────────────────────────
+
+function SectionHeading({ icon, title, done, statusLabel }: { icon: any; title: string; done?: boolean; statusLabel?: string }) {
+  return (
+    <>
+      <View style={[styles.sectionIconBg, done && styles.sectionIconBgDone]}>
+        <Feather name={done ? "check" : icon} size={18} color={T.primary} />
+      </View>
+      <View style={styles.sectionHeadText}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        {statusLabel ? (
+          <View style={[styles.statusChip, done && styles.statusChipDone]}>
+            <Text style={[styles.statusChipText, done && styles.statusChipTextDone]}>{statusLabel}</Text>
+          </View>
+        ) : null}
+      </View>
+    </>
   );
 }
 
@@ -250,26 +296,20 @@ interface CollapsibleSectionProps {
   children: React.ReactNode;
 }
 
-function CollapsibleSection({
-  icon, title, filled, filledLabel = "Con datos", emptyLabel = "Sin información",
-  children,
-}: CollapsibleSectionProps) {
+function CollapsibleSection({ icon, title, filled, children }: CollapsibleSectionProps) {
   const [open, setOpen] = useState(false);
-  const bgColor     = filled ? "#E6F4EA" : C.card;
-  const borderColor = filled ? "#4CAF50" : C.border;
-  const iconBgColor = filled ? "#C8E6C9" : C.primary + "15";
-  const iconColor   = filled ? "#2E7D32" : C.primary;
   return (
-    <View style={[styles.section, { backgroundColor: bgColor, borderWidth: filled ? 1.5 : 0, borderColor }]}>
-      <Pressable style={styles.sectionHeader} onPress={() => setOpen(!open)} android_ripple={{ color: "rgba(0,0,0,0.05)" }}>
-        <View style={[styles.sectionIconBg, { backgroundColor: iconBgColor }]}>
-          <Feather name={icon} size={14} color={iconColor} />
-        </View>
-        <Text style={[styles.sectionTitle, filled && { color: "#2E7D32" }]}>{title}</Text>
-        <View style={[styles.sigBadge, { backgroundColor: filled ? "#E6F4EA" : "#FFF3E0", marginLeft: 8, paddingHorizontal: 6 }]}>
-          <Feather name={filled ? "check-circle" : "alert-circle"} size={15} color={filled ? "#2E7D32" : "#E65100"} />
-        </View>
-        <Feather name={open ? "chevron-up" : "chevron-down"} size={16} color={filled ? "#2E7D32" : C.textSecondary} style={{ marginLeft: "auto" }} />
+    <View style={styles.section}>
+      <Pressable
+        style={[styles.sectionHeader, open && styles.sectionHeaderOpen]}
+        onPress={() => setOpen(!open)}
+        android_ripple={{ color: "rgba(0,0,0,0.05)" }}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${filled ? "completo" : "pendiente"}`}
+        accessibilityState={{ expanded: open }}
+      >
+        <SectionHeading icon={icon} title={title} done={filled} statusLabel={filled ? "Completo" : "Pendiente"} />
+        <Feather name={open ? "chevron-up" : "chevron-down"} size={20} color={C.textSecondary} />
       </Pressable>
       {open && <View style={styles.sectionBody}>{children}</View>}
     </View>
@@ -292,24 +332,18 @@ function FirmaSection({ icon, title, signed, children }: FirmaSectionProps) {
     setOpen(!open);
     Animated.timing(anim, { toValue, duration: 220, useNativeDriver: false }).start();
   };
-  const bgColor     = signed ? "#E6F4EA" : C.card;
-  const borderColor = signed ? "#4CAF50" : C.border;
-  const iconBgColor = signed ? "#C8E6C9" : C.primary + "15";
-  const iconColor   = signed ? "#2E7D32" : C.primary;
   return (
-    <View style={[styles.section, { backgroundColor: bgColor, borderWidth: signed ? 1.5 : 0, borderColor }]}>
-      <Pressable style={styles.sectionHeader} onPress={toggle} android_ripple={{ color: "rgba(0,0,0,0.05)" }}>
-        <View style={[styles.sectionIconBg, { backgroundColor: iconBgColor }]}>
-          <Feather name={icon} size={14} color={iconColor} />
-        </View>
-        <Text style={[styles.sectionTitle, signed && { color: "#2E7D32" }]}>{title}</Text>
-        {signed && (
-          <View style={styles.sigBadge}>
-            <Feather name="check-circle" size={13} color="#2E7D32" />
-            <Text style={styles.sigBadgeText}>Firmado</Text>
-          </View>
-        )}
-        <Feather name={open ? "chevron-up" : "chevron-down"} size={16} color={signed ? "#2E7D32" : C.textSecondary} style={{ marginLeft: "auto" }} />
+    <View style={styles.section}>
+      <Pressable
+        style={[styles.sectionHeader, open && styles.sectionHeaderOpen]}
+        onPress={toggle}
+        android_ripple={{ color: "rgba(0,0,0,0.05)" }}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${signed ? "firmado" : "sin firmar"}`}
+        accessibilityState={{ expanded: open }}
+      >
+        <SectionHeading icon={icon} title={title} done={signed} statusLabel={signed ? "Firmado" : "Pendiente"} />
+        <Feather name={open ? "chevron-up" : "chevron-down"} size={20} color={C.textSecondary} />
       </Pressable>
       {open && <View style={styles.sectionBody}>{children}</View>}
     </View>
@@ -493,6 +527,7 @@ export default function FormScreen() {
 
   const nuevaActaRegular = () => conConfirmacion(() => {
     clearForm();   // el estado inicial ya es tipoRegistro 'normal', sin código de proyecto
+    setField('iniciado', true);
     closeSidebar();
     setTimeout(() => router.replace('/form'), 240);
   });
@@ -607,6 +642,19 @@ export default function FormScreen() {
   const esZona    = form.tipoRegistro === 'zona_proyecto';
   const esMadre   = form.tipoRegistro === 'acta_madre';
   const esNormal  = form.tipoRegistro === 'normal';
+
+  // ── Inicio ────────────────────────────────
+  // Sin un acta en curso no se muestra el formulario vacío: primero un botón
+  // "¿Nueva acta?". `iniciado` vive en el store (persistido) para que el
+  // formulario siga abierto tras el router.replace y al reabrir la app;
+  // clearForm lo borra, así que al enviar se vuelve al inicio. No se sube:
+  // el payload se arma campo por campo.
+  const mostrarInicio = !isEditing && !loadingActa && esNormal && !form.iniciado && !formTieneDatos();
+  const empezarActa = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setField('iniciado', true);
+  };
+
   // Una zona es del mismo tipo que su acta madre: si la madre es la del lote
   // activo, el selector queda fijo (el processor lo fuerza igual en el servidor).
   const tipoActaDeMadre = esZona && !!form.actaMadreUuid &&
@@ -823,21 +871,35 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
   // ─────────────────────────────────────────────
   // RENDER
   // ─────────────────────────────────────────────
+  // Progreso del acta: mismas condiciones "completo" que usan las secciones.
+  const progresoSecciones = [
+    !!((form.nombre ?? "").trim() && (form.cedula ?? "").trim() && (form.direccion ?? "").trim()),
+    form.latitud !== null || form.fotosFachada.length > 0 || !!(form.acabadosPisos ?? "").trim() || !!(form.estadoFachada ?? "").trim(),
+    ...(esMadre ? [] : [form.fotos.length > 0]),
+    !!form.firmaPropietarioPredio.firma,
+    !!form.firmaConcesionario.firma,
+    !!form.firmaProfesional.firma,
+  ];
+  const seccionesCompletas = progresoSecciones.filter(Boolean).length;
+
   return (
-    <View style={[styles.root, { backgroundColor: C.background }]}>
+    <View style={[styles.root, { backgroundColor: T.background }]}>
 
       {/* ── TOP BAR ── */}
-      <View style={[styles.topBar, { paddingTop: topPadding + 10, backgroundColor: C.primary }]}>
+      <View style={[styles.topBar, { paddingTop: topPadding + 10, backgroundColor: T.background, borderBottomWidth: 1, borderBottomColor: T.border }]}>
         <Pressable
           onPress={openSidebar}
           style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.6 }]}
           hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Abrir menú"
         >
-          <Feather name="menu" size={20} color="#fff" />
+          <Feather name="menu" size={20} color={T.text} />
         </Pressable>
         <View style={styles.topBarCenter}>
           <Text style={styles.topBarTitle}>
-            {isEditing ? "Editar Registro"
+            {mostrarInicio ? "Inicio"
+              : isEditing ? "Editar Registro"
               : esMadre ? "Acta Inicial · Predio Coliseo"
               : esZona  ? "Nueva Zona · Predio Coliseo"
               : "Nueva Acta"}
@@ -848,15 +910,64 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           onPress={handleLogout}
           style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.6 }]}
           hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar sesión"
         >
-          <Feather name="log-out" size={18} color="#fff" />
+          <Feather name="log-out" size={18} color={T.text} />
         </Pressable>
       </View>
 
+      {mostrarInicio ? (
+        <View style={styles.inicio}>
+          <View style={styles.inicioIcon}>
+            <Feather name="file-plus" size={36} color={T.primary} />
+          </View>
+          <Text style={styles.inicioTitulo}>¿Nueva acta?</Text>
+          <Text style={styles.inicioTexto}>
+            Empieza un acta de vecindad regular. Para Predio Coliseo usa el menú.
+          </Text>
+          <Pressable
+            style={({ pressed }) => [styles.inicioBtn, pressed && styles.submitBtnPressed]}
+            onPress={empezarActa}
+            accessibilityRole="button"
+            accessibilityLabel="Nueva acta"
+          >
+            <Feather name="plus" size={20} color="#fff" />
+            <Text style={styles.submitText}>Nueva acta</Text>
+          </Pressable>
+          {totalBorradores > 0 && (
+            <Pressable
+              style={({ pressed }) => [styles.inicioBtnSec, pressed && { opacity: 0.7 }]}
+              onPress={() => router.push('/borradores' as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Ver borradores"
+            >
+              <Feather name="save" size={18} color={T.primary} />
+              <Text style={styles.preguardadoText}>
+                Seguir un borrador ({totalBorradores})
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      ) : (<>
+      {/* ── PROGRESO ── */}
+      <View
+        style={styles.progressWrap}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={`Progreso del acta: ${seccionesCompletas} de ${progresoSecciones.length} secciones completas`}
+      >
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${(seccionesCompletas / progresoSecciones.length) * 100}%` }]} />
+        </View>
+        <Text style={styles.progressText}>{seccionesCompletas} de {progresoSecciones.length} secciones completas</Text>
+      </View>
+
       {/* ── FORMULARIO ── */}
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: bottomPadding + 32 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: 24 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -879,6 +990,9 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               ]}
               onPress={() => set("tipoActa", opt.value)}
               disabled={!!tipoActaDeMadre}
+              accessibilityRole="button"
+              accessibilityLabel={opt.label}
+              accessibilityState={{ selected: active, disabled: !!tipoActaDeMadre }}
             >
               <Text style={[styles.tipoActaBtnText, active && styles.tipoActaBtnTextActive]}>
                 {opt.label}
@@ -933,6 +1047,8 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             <Pressable
               style={({ pressed }) => [styles.encabezadoBtn, pressed && { opacity: 0.85 }]}
               onPress={() => setModalEncabezadoVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Verificar información inicial del acta"
             >
               <Feather name="eye" size={15} color="#fff" />
               <Text style={styles.encabezadoBtnTxt}>Verificar información inicial del acta</Text>
@@ -958,7 +1074,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           )}
 
           <Field label="Nombre completo" error={errors.nombre}>
-            <TextInput
+            <Input
               style={[styles.input, errors.nombre && styles.inputError, isEditing && styles.inputLocked]}
               placeholder="Ej. Juan García López"
               placeholderTextColor={C.textSecondary}
@@ -973,7 +1089,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           </Field>
 
           <Field label="Cédula de identidad" error={errors.cedula}>
-            <TextInput
+            <Input
               style={[styles.input, errors.cedula && styles.inputError, isEditing && styles.inputLocked]}
               placeholder="Ej. 12345678"
               placeholderTextColor={C.textSecondary}
@@ -992,7 +1108,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Teléfono">
-                <TextInput
+                <Input
                   style={styles.input}
                   placeholder="Ej. 3001234567"
                   placeholderTextColor={C.textSecondary}
@@ -1006,7 +1122,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           </View>
 
           <Field label="Dirección" error={errors.direccion}>
-            <TextInput
+            <Input
               style={[styles.input, styles.inputMultiline, errors.direccion && styles.inputError, isEditing && styles.inputLocked]}
               placeholder="Calle, número, barrio, ciudad..."
               placeholderTextColor={C.textSecondary}
@@ -1033,7 +1149,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               {form.tieneZona && (
                 <View style={styles.zonaContainer}>
                   <View style={{ flex: 1, gap: 6 }}>
-                    <TextInput
+                    <Input
                       style={[styles.input, styles.zonaInput]}
                       placeholder="Ej. Torre 1 Apto 234 / Zona B"
                       placeholderTextColor={C.textSecondary}
@@ -1061,15 +1177,15 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
         <Section icon="briefcase" title="Interventoría">
           <InfoBox text="Datos del representante delegado. Esta información se guardará en observaciones del acta." />
           <Field label="Nombre del delegado">
-            <TextInput style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
+            <Input style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
               value={form.interNombre} onChangeText={(v) => set("interNombre", v)} />
           </Field>
           <Field label="Cargo">
-            <TextInput style={styles.input} placeholder="Ej. Ingeniero Inspector" placeholderTextColor={C.textSecondary}
+            <Input style={styles.input} placeholder="Ej. Ingeniero Inspector" placeholderTextColor={C.textSecondary}
               value={form.interCargo} onChangeText={(v) => set("interCargo", v)} />
           </Field>
           <Field label="Correo del delegado">
-            <TextInput style={styles.input} placeholder="interventoria@correo.com" placeholderTextColor={C.textSecondary}
+            <Input style={styles.input} placeholder="interventoria@correo.com" placeholderTextColor={C.textSecondary}
               value={form.interCorreo} onChangeText={(v) => set("interCorreo", v.trim())}
               keyboardType="email-address" autoCapitalize="none" />
           </Field>
@@ -1080,13 +1196,13 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Frente y fondo (m)">
-                <TextInput style={styles.input} placeholder="Ej. 20" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Ej. 20" placeholderTextColor={C.textSecondary}
                   value={form.longitudFrenteYFondo} onChangeText={(v) => set("longitudFrenteYFondo", v)} keyboardType="decimal-pad" />
               </Field>
             </View>
             <View style={styles.rowHalf}>
               <Field label="No. de pisos">
-                <TextInput style={styles.input} placeholder="Ej. 2" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Ej. 2" placeholderTextColor={C.textSecondary}
                   value={form.numeroPisos} onChangeText={(v) => set("numeroPisos", v.replace(/\D/g, ""))} keyboardType="numeric" maxLength={2} />
               </Field>
             </View>
@@ -1094,13 +1210,13 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Estrato">
-                <TextInput style={styles.input} placeholder="Ej. 3" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Ej. 3" placeholderTextColor={C.textSecondary}
                   value={form.estrato} onChangeText={(v) => set("estrato", v.replace(/\D/g, ""))} keyboardType="numeric" maxLength={1} />
               </Field>
             </View>
             <View style={styles.rowHalf}>
               <Field label="Año construcción">
-                <TextInput style={styles.input} placeholder="Ej. 1998" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Ej. 1998" placeholderTextColor={C.textSecondary}
                   value={form.anioConstruccion} onChangeText={(v) => set("anioConstruccion", v.replace(/\D/g, ""))} keyboardType="numeric" maxLength={4} />
               </Field>
             </View>
@@ -1116,7 +1232,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             <InfoBox text="Indica a qué zona del predio corresponde esta acta y captura su ubicación." />
             
             <Field label="Zona / Unidad">
-              <TextInput
+              <Input
                 style={styles.input}
                 placeholder="Ej. Cabina 2, Palco Norte, Zona VIP, Local 14..."
                 placeholderTextColor={C.textSecondary}
@@ -1166,12 +1282,12 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             <Text style={styles.fachadaSubTitle}>Acabados y Estado de Fachada</Text>
           </View>
           <Field label="Tipo de acabados en pisos y su estado">
-            <TextInput style={[styles.input, styles.inputMultilineSmall]}
+            <Input style={[styles.input, styles.inputMultilineSmall]}
               placeholder="Ej. Cerámica — buen estado, sin grietas visibles" placeholderTextColor={C.textSecondary}
               value={form.acabadosPisos} onChangeText={(v) => set("acabadosPisos", v)} multiline numberOfLines={2} />
           </Field>
           <Field label="Estado de la fachada">
-            <TextInput style={[styles.input, styles.inputMultilineSmall]}
+            <Input style={[styles.input, styles.inputMultilineSmall]}
               placeholder="Ej. Pintura — buen estado, con mantenimiento reciente" placeholderTextColor={C.textSecondary}
               value={form.estadoFachada} onChangeText={(v) => set("estadoFachada", v)} multiline numberOfLines={2} />
           </Field>
@@ -1201,7 +1317,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             ))}
             <View style={styles.serviceItem}>
               <Field label="Otros">
-                <TextInput style={[styles.input, styles.serviceInput]} placeholder="Describa cuál..."
+                <Input style={[styles.input, styles.serviceInput]} placeholder="Describa cuál..."
                   placeholderTextColor={C.textSecondary} value={form.servicioOtros}
                   onChangeText={(v) => set("servicioOtros", v)} />
               </Field>
@@ -1216,7 +1332,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             <View key={key} style={styles.usoRow}>
               <Text style={styles.usoLabel}>{label}</Text>
               <View style={styles.usoInputContainer}>
-                <TextInput style={styles.input} placeholder="N/A" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="N/A" placeholderTextColor={C.textSecondary}
                   value={(form as any)[key]} onChangeText={(v) => set(key as keyof FormData, v)}
                   maxLength={USO_MAX_CHARS} />
               </View>
@@ -1232,13 +1348,13 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               <View style={styles.row}>
                 <View style={styles.rowHalf}>
                   <Field label="Cantidad de garajes">
-                    <TextInput style={styles.input} placeholder="Ej. 1" placeholderTextColor={C.textSecondary}
+                    <Input style={styles.input} placeholder="Ej. 1" placeholderTextColor={C.textSecondary}
                       value={form.cantidadGarajes} onChangeText={(v) => set("cantidadGarajes", v.replace(/\D/g, ""))} keyboardType="numeric" maxLength={2} />
                   </Field>
                 </View>
                 <View style={styles.rowHalf}>
                   <Field label="Se usa como">
-                    <TextInput style={styles.input} placeholder="Ej. Tienda" placeholderTextColor={C.textSecondary}
+                    <Input style={styles.input} placeholder="Ej. Tienda" placeholderTextColor={C.textSecondary}
                       value={form.usoGaraje} onChangeText={(v) => set("usoGaraje", v)} />
                   </Field>
                 </View>
@@ -1246,13 +1362,13 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               <View style={styles.row}>
                 <View style={styles.rowHalf}>
                   <Field label="Uso comercial">
-                    <TextInput style={styles.input} placeholder="Ej. Tienda" placeholderTextColor={C.textSecondary}
+                    <Input style={styles.input} placeholder="Ej. Tienda" placeholderTextColor={C.textSecondary}
                       value={form.usoGarajeComercial} onChangeText={(v) => set("usoGarajeComercial", v)} />
                   </Field>
                 </View>
                 <View style={styles.rowHalf}>
                   <Field label="Uso residencial">
-                    <TextInput style={styles.input} placeholder="Ej. Sí" placeholderTextColor={C.textSecondary}
+                    <Input style={styles.input} placeholder="Ej. Sí" placeholderTextColor={C.textSecondary}
                       value={form.usoGarajeResidencial} onChangeText={(v) => set("usoGarajeResidencial", v)} />
                   </Field>
                 </View>
@@ -1260,7 +1376,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             </>
           )}
           <Field label="Ancho de acceso vehicular (m)">
-            <TextInput style={styles.input} placeholder="Ej. 3.5" placeholderTextColor={C.textSecondary}
+            <Input style={styles.input} placeholder="Ej. 3.5" placeholderTextColor={C.textSecondary}
               value={form.anchoAccesoVehicular} onChangeText={(v) => set("anchoAccesoVehicular", v)} keyboardType="decimal-pad" />
           </Field>
         </Section>
@@ -1274,7 +1390,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <ToggleField label="Fisuras cerradas" description="Discontinuidad cerrada que no afecta la calidad estructural."
             value={form.fisurasCerradas} onChange={(v) => set("fisurasCerradas", v)} />
           {form.fisurasCerradas && (
-            <TextInput style={[styles.input, styles.inputMultilineSmall, styles.inputCrece, styles.inputIndented]}
+            <Input style={[styles.input, styles.inputMultilineSmall, styles.inputCrece, styles.inputIndented]}
               placeholder="Descripción de ubicación y alcance..." placeholderTextColor={C.textSecondary}
               value={form.fisurasCerradasDesc} onChangeText={(v) => set("fisurasCerradasDesc", v)} multiline />
           )}
@@ -1282,7 +1398,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <ToggleField label="Fisuras abiertas" description="Discontinuidad abierta (0.2–2.0 mm) que puede afectar la estabilidad."
             value={form.fisurasAbiertas} onChange={(v) => set("fisurasAbiertas", v)} />
           {form.fisurasAbiertas && (
-            <TextInput style={[styles.input, styles.inputMultilineSmall, styles.inputCrece, styles.inputIndented]}
+            <Input style={[styles.input, styles.inputMultilineSmall, styles.inputCrece, styles.inputIndented]}
               placeholder="Descripción de ubicación y alcance..." placeholderTextColor={C.textSecondary}
               value={form.fisurasAbiertasDesc} onChangeText={(v) => set("fisurasAbiertasDesc", v)} multiline />
           )}
@@ -1290,7 +1406,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <ToggleField label="Grietas" description="Discontinuidad abierta (>2.0 mm, prof. >10 mm) que afecta estabilidad."
             value={form.grietas} onChange={(v) => set("grietas", v)} />
           {form.grietas && (
-            <TextInput style={[styles.input, styles.inputMultilineSmall, styles.inputCrece, styles.inputIndented]}
+            <Input style={[styles.input, styles.inputMultilineSmall, styles.inputCrece, styles.inputIndented]}
               placeholder="Descripción de ubicación y alcance..." placeholderTextColor={C.textSecondary}
               value={form.grietasDesc} onChangeText={(v) => set("grietasDesc", v)} multiline />
           )}
@@ -1303,7 +1419,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             <InfoBox text="Verificar por topografía la verticalidad a lo largo de un vértice de la edificación." />
             <ToggleField label="¿Se evidencia variación de verticalidad?" value={form.verticalidad} onChange={(v) => set("verticalidad", v)} />
             <Field label="Notas y observaciones topográficas">
-              <TextInput style={[styles.input, styles.inputMultilineSmall]}
+              <Input style={[styles.input, styles.inputMultilineSmall]}
                 placeholder="Descripción del resultado del levantamiento topográfico..."
                 placeholderTextColor={C.textSecondary} value={form.verticalidadNotas}
                 onChangeText={(v) => set("verticalidadNotas", v)} multiline numberOfLines={2} />
@@ -1342,7 +1458,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             <Text style={{ fontSize: 13, fontFamily: 'Inter_600SemiBold', color: C.text }} numberOfLines={1}>
               {doc.nombre}
             </Text>
-            <TextInput
+            <Input
               style={{ fontSize: 12, fontFamily: 'Inter_400Regular', color: C.textSecondary, padding: 0, marginTop: 2 }}
               placeholder="Descripción (opcional)"
               placeholderTextColor={C.textSecondary}
@@ -1355,9 +1471,12 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           </View>
           <Pressable
             onPress={() => set("documentosAdicionales", documentosAdicionales.filter((_, i) => i !== idx))}
-            hitSlop={8}
+            hitSlop={14}
+            accessibilityRole="button"
+            accessibilityLabel="Quitar documento"
+            style={{ minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' }}
           >
-            <Feather name="x" size={16} color={C.textSecondary} />
+            <Feather name="x" size={18} color={C.textSecondary} />
           </Pressable>
         </View>
       ))}
@@ -1395,14 +1514,16 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             set("documentosAdicionales", [...documentosAdicionales, ...validos]);
           }
         }}
+        accessibilityRole="button"
+        accessibilityLabel="Agregar documento"
         style={{
           flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-          borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.border,
-          backgroundColor: C.inputBg, borderRadius: 12, padding: 14,
+          borderWidth: 1.5, borderStyle: 'dashed', borderColor: T.borderStrong,
+          backgroundColor: T.surface, borderRadius: 12, minHeight: 52, paddingHorizontal: 14,
         }}
       >
-        <Feather name="upload" size={16} color={C.primary} />
-        <Text style={{ fontSize: 13, fontFamily: 'Inter_600SemiBold', color: C.primary }}>
+        <Feather name="upload" size={18} color={C.primary} />
+        <Text style={{ fontSize: 15, fontFamily: 'Inter_600SemiBold', color: C.primary }}>
           Agregar documento
         </Text>
       </Pressable>
@@ -1411,7 +1532,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
 
   <View style={styles.divider} />
   <Field label="Observaciones del profesional">
-    <TextInput style={[styles.input, styles.inputMultiline]}
+    <Input style={[styles.input, styles.inputMultiline]}
       placeholder="Cualquier observación adicional..." placeholderTextColor={C.textSecondary}
       value={form.observacionesProfesional} onChangeText={(v) => set("observacionesProfesional", v)}
       multiline numberOfLines={4} />
@@ -1440,13 +1561,13 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Nombre completo">
-                <TextInput style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
                   value={form.firmaPropietarioPredio.nombre} onChangeText={(v) => setFirmaProp("nombre", v)} />
               </Field>
             </View>
             <View style={styles.rowHalf}>
               <Field label="Celular">
-                <TextInput style={styles.input} placeholder="Ej. 3001234567" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Ej. 3001234567" placeholderTextColor={C.textSecondary}
                   value={form.firmaPropietarioPredio.celular}
                   onChangeText={(v) => setFirmaProp("celular", v.replace(/\D/g, ""))}
                   keyboardType="phone-pad" maxLength={15} />
@@ -1454,7 +1575,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             </View>
           </View>
           <Field label="Correo electrónico">
-            <TextInput style={styles.input} placeholder="propietario@correo.com" placeholderTextColor={C.textSecondary}
+            <Input style={styles.input} placeholder="propietario@correo.com" placeholderTextColor={C.textSecondary}
               value={form.firmaPropietarioPredio.correo} onChangeText={(v) => setFirmaProp("correo", v.trim())}
               keyboardType="email-address" autoCapitalize="none" />
           </Field>
@@ -1476,20 +1597,20 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Nombre completo">
-                <TextInput style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
                   value={form.firmaConcesionario.nombre} onChangeText={(v) => setFirma("firmaConcesionario", "nombre", v)} />
               </Field>
             </View>
             <View style={styles.rowHalf}>
               <Field label="Cédula">
-                <TextInput style={styles.input} placeholder="Ej. 12345678" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Ej. 12345678" placeholderTextColor={C.textSecondary}
                   value={form.firmaConcesionario.cedula}
                   onChangeText={(v) => setFirma("firmaConcesionario", "cedula", v.replace(/\D/g, ""))} keyboardType="numeric" />
               </Field>
             </View>
           </View>
           <Field label="Cargo">
-            <TextInput style={styles.input} placeholder="Ej. Ingeniero Residente" placeholderTextColor={C.textSecondary}
+            <Input style={styles.input} placeholder="Ej. Ingeniero Residente" placeholderTextColor={C.textSecondary}
               value={form.firmaConcesionario.cargo} onChangeText={(v) => setFirma("firmaConcesionario", "cargo", v)} />
           </Field>
           <Field label="Firma">
@@ -1509,20 +1630,20 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Nombre completo">
-                <TextInput style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
                   value={form.firmaProfesional.nombre} onChangeText={(v) => setFirma("firmaProfesional", "nombre", v)} />
               </Field>
             </View>
             <View style={styles.rowHalf}>
               <Field label="Cédula">
-                <TextInput style={styles.input} placeholder="Ej. 12345678" placeholderTextColor={C.textSecondary}
+                <Input style={styles.input} placeholder="Ej. 12345678" placeholderTextColor={C.textSecondary}
                   value={form.firmaProfesional.cedula}
                   onChangeText={(v) => setFirma("firmaProfesional", "cedula", v.replace(/\D/g, ""))} keyboardType="numeric" />
               </Field>
             </View>
           </View>
           <Field label="Cargo">
-            <TextInput style={styles.input} placeholder="Ej. Ingeniero Civil" placeholderTextColor={C.textSecondary}
+            <Input style={styles.input} placeholder="Ej. Ingeniero Civil" placeholderTextColor={C.textSecondary}
               value={form.firmaProfesional.cargo} onChangeText={(v) => setFirma("firmaProfesional", "cargo", v)} />
           </Field>
           <Field label="Firma">
@@ -1562,7 +1683,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
         {Object.keys(errors).length > 0 && (
           <View style={styles.errorSummary}>
             <View style={styles.errorSummaryHeader}>
-              <Feather name="alert-circle" size={16} color="#E53E3E" />
+              <Feather name="alert-circle" size={18} color={T.error} />
               <Text style={styles.errorSummaryTitle}>
                 Hay {Object.keys(errors).length} campo{Object.keys(errors).length > 1 ? "s" : ""} con error
               </Text>
@@ -1577,20 +1698,29 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <InfoBox text="Esta es el acta principal del predio: de ella salen las actas de cada zona. Por eso aquí no se pide más material audiovisual; las fotos y videos se toman en cada zona." />
         )}
 
+      </KeyboardAwareScrollView>
+
+      {/* ── BARRA DE ACCIONES FIJA ── */}
+      <View style={[styles.actionBar, { paddingBottom: Math.max(bottomPadding, 12) + 4 }]}>
         {/* PREGUARDADO */}
         <Pressable
           style={({ pressed }) => [styles.preguardadoBtn, pressed && styles.submitBtnPressed]}
-          onPress={handlePreguardado}
+          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); handlePreguardado(); }}
+          accessibilityRole="button"
+          accessibilityLabel="Preguardar borrador"
         >
-          <Feather name="save" size={18} color={C.primary} />
+          <Feather name="save" size={18} color={T.primary} />
           <Text style={styles.preguardadoText}>Preguardado</Text>
         </Pressable>
 
         {/* ENVIAR */}
         <Pressable
           style={({ pressed }) => [styles.submitBtn, pressed && styles.submitBtnPressed, isSubmitting && styles.submitBtnDisabled]}
-          onPress={handleSubmit}
+          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); handleSubmit(); }}
           disabled={isSubmitting}
+          accessibilityRole="button"
+          accessibilityLabel={isEditing ? "Guardar cambios" : "Enviar registro"}
+          accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
         >
           {isSubmitting ? (
             <ActivityIndicator color="#fff" size="small" />
@@ -1601,8 +1731,9 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             </>
           )}
         </Pressable>
+      </View>
 
-      </ScrollView>
+      </>)}
 
       {/* ── OVERLAY ── */}
       {sidebarOpen && (
@@ -1624,7 +1755,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               <Text style={styles.sidebarAppSub}>Actas de Vecindad</Text>
             </View>
           </View>
-          <Pressable onPress={closeSidebar} hitSlop={8} style={styles.sidebarClose}>
+          <Pressable onPress={closeSidebar} hitSlop={8} style={styles.sidebarClose} accessibilityRole="button" accessibilityLabel="Cerrar menú">
             <Feather name="x" size={18} color={C.textSecondary} />
           </Pressable>
         </View>
@@ -1663,6 +1794,8 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             pressed && { opacity: 0.7 },
           ]}
           onPress={nuevaActaRegular}
+          accessibilityRole="button"
+          accessibilityLabel="Nueva acta"
         >
           <View style={[styles.sidebarItemIcon, esNormal && !isEditing && styles.sidebarItemIconActive]}>
             <Feather name="plus-circle" size={16} color={esNormal && !isEditing ? "#fff" : C.primary} />
@@ -1676,6 +1809,8 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
 <Pressable
   style={({ pressed }) => [styles.sidebarItem, pressed && { opacity: 0.7 }]}
   onPress={() => navigateTo('/borradores')}
+  accessibilityRole="button"
+  accessibilityLabel="Borradores"
 >
   <View style={styles.sidebarItemIcon}>
     <Feather name="save" size={16} color={C.primary} />
@@ -1699,6 +1834,8 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
     key={item.route}
     style={({ pressed }) => [styles.sidebarItem, pressed && { opacity: 0.7 }]}
     onPress={() => navigateTo(item.route)}
+    accessibilityRole="button"
+    accessibilityLabel={item.label}
   >
     <View style={styles.sidebarItemIcon}>
       <Feather name={item.icon} size={16} color={C.primary} />
@@ -1729,6 +1866,8 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               onPress={handleLogout}
               style={({ pressed }) => [styles.sidebarLogoutBtn, pressed && { opacity: 0.6 }]}
               hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar sesión"
             >
               <Feather name="log-out" size={16} color={C.error} />
             </Pressable>
@@ -1782,9 +1921,8 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
 function Section({ icon, title, children }: { icon: any; title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionIconBg}><Feather name={icon} size={14} color={C.primary} /></View>
-        <Text style={styles.sectionTitle}>{title}</Text>
+      <View style={[styles.sectionHeader, styles.sectionHeaderOpen]}>
+        <SectionHeading icon={icon} title={title} />
       </View>
       <View style={styles.sectionBody}>{children}</View>
     </View>
@@ -1797,8 +1935,8 @@ function Field({ label, error, children }: { label: string; error?: string; chil
       {label ? <Text style={styles.fieldLabel}>{label}</Text> : null}
       {children}
       {error && (
-        <View style={styles.fieldError}>
-          <Feather name="alert-circle" size={11} color={C.error} />
+        <View style={styles.fieldError} accessibilityRole="alert">
+          <Feather name="alert-circle" size={14} color={T.error} />
           <Text style={styles.fieldErrorText}>{error}</Text>
         </View>
       )}
@@ -1809,7 +1947,7 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 function InfoBox({ text }: { text: string }) {
   return (
     <View style={styles.infoBox}>
-      <Feather name="info" size={13} color={C.primary} />
+      <Feather name="info" size={16} color={C.primary} />
       <Text style={styles.infoText}>{text}</Text>
     </View>
   );
@@ -1819,7 +1957,7 @@ function SummaryItem({ icon, label, value, filled }: { icon: any; label: string;
   return (
     <View style={styles.summaryItem}>
       <View style={[styles.summaryIconWrap, filled && styles.summaryIconWrapFilled]}>
-        <Feather name={icon} size={12} color={filled ? C.accent : C.textSecondary} />
+        <Feather name={icon} size={14} color={T.primary} />
       </View>
       <Text style={styles.summaryLabel}>{label}</Text>
       <Text style={[styles.summaryValue, filled && styles.summaryValueFilled]} numberOfLines={1}>{value}</Text>
@@ -1834,149 +1972,176 @@ function SummaryItem({ icon, label, value, filled }: { icon: any; label: string;
 const styles = StyleSheet.create({
   root: { flex: 1 },
   topBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 18, gap: 12 },
-  iconBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.18)", justifyContent: "center", alignItems: "center" },
+  iconBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: T.surface, justifyContent: "center", alignItems: "center" },
   topBarCenter: { flex: 1 },
-  topBarTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: -0.3 },
-  topBarSub:   { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.65)", marginTop: 1 },
+  topBarTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: T.text, letterSpacing: -0.3 },
+  topBarSub:   { fontSize: 12, fontFamily: "Inter_400Regular", color: T.textSecondary, marginTop: 1 },
+
+  progressWrap:  { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, gap: 6, backgroundColor: T.background,
+    borderBottomWidth: 1, borderBottomColor: T.border },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: "#EBEBEB", overflow: "hidden" },
+  progressFill:  { height: 6, borderRadius: 3, backgroundColor: T.lime },
+  progressText:  { fontSize: 13, fontFamily: "Inter_600SemiBold", color: T.textSecondary },
 
   scroll:  { flex: 1 },
-  content: { padding: 16, gap: 14 },
 
-  tipoActaCard: { backgroundColor: C.card, borderRadius: 20, padding: 18, gap: 14,
-    shadowColor: C.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8, elevation: 3 },
-  tipoActaLabel: { fontSize: 10, fontFamily: "Inter_700Bold", color: C.textSecondary, letterSpacing: 1.2, textTransform: "uppercase" },
+  inicio:       { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 },
+  inicioIcon:   { width: 80, height: 80, borderRadius: 20, backgroundColor: T.surface,
+    borderWidth: 1, borderColor: T.border, justifyContent: "center", alignItems: "center", marginBottom: 6 },
+  inicioTitulo: { fontSize: 26, fontFamily: "Inter_700Bold", color: T.text },
+  inicioTexto:  { fontSize: 15, fontFamily: "Inter_400Regular", color: T.textSecondary,
+    textAlign: "center", maxWidth: 360, marginBottom: 10 },
+  inicioBtn:    { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    backgroundColor: T.primary, borderRadius: 12, height: 56, width: "100%", maxWidth: 360 },
+  inicioBtnSec: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    borderRadius: 12, height: 52, width: "100%", maxWidth: 360, borderWidth: 1, borderColor: T.primary },
+  content: { padding: 16, gap: 16 },
+
+  actionBar: { flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingTop: 12,
+    backgroundColor: T.background, borderTopWidth: 1, borderTopColor: T.border },
+
+  tipoActaCard: { backgroundColor: T.background, borderRadius: 16, padding: 16, gap: 12,
+    borderWidth: 1, borderColor: T.border,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
+  tipoActaLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.textSecondary },
   tipoActaRow:   { flexDirection: "row", gap: 10 },
   tipoActaBtn:   { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
-    paddingVertical: 13, borderRadius: 13, borderWidth: 1.5, borderColor: C.border, backgroundColor: C.inputBg },
+    minHeight: 48, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: T.border, backgroundColor: T.background },
   tipoActaBtnActive:     { backgroundColor: C.primary, borderColor: C.primary },
-  tipoActaBtnText:       { fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.textSecondary },
+  tipoActaBtnText:       { fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.textSecondary },
   tipoActaBtnTextActive: { color: "#fff" },
-  tipoActaNota:          { fontSize: 11, fontFamily: "Inter_400Regular", color: C.textSecondary, marginTop: -4 },
+  tipoActaNota:          { fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary, marginTop: -4 },
 
-  encabezadoCard: { backgroundColor: C.card, borderRadius: 20, padding: 18, gap: 12,
-    borderWidth: 1.5, borderColor: C.primary + "30",
-    shadowColor: C.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8, elevation: 3 },
+  encabezadoCard: { backgroundColor: T.background, borderRadius: 16, padding: 16, gap: 12,
+    borderWidth: 1, borderColor: T.border,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
   encabezadoHeader:     { flexDirection: "row", alignItems: "center", gap: 12 },
-  encabezadoIconBg:     { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primary + "15", justifyContent: "center", alignItems: "center" },
-  encabezadoTitulo:     { fontSize: 15, fontFamily: "Inter_700Bold", color: C.text },
-  encabezadoSub:        { fontSize: 12, fontFamily: "Inter_400Regular", color: C.textSecondary, marginTop: 2 },
+  encabezadoIconBg:     { width: 40, height: 40, borderRadius: 20, backgroundColor: T.surface, justifyContent: "center", alignItems: "center" },
+  encabezadoTitulo:     { fontSize: 18, fontFamily: "Inter_700Bold", color: C.text },
+  encabezadoSub:        { fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary, marginTop: 2 },
   encabezadoVersionTxt: { fontFamily: "Inter_700Bold", color: C.primary },
   madreBanner: {
     flexDirection: "row", alignItems: "center", gap: 8,
-    backgroundColor: C.primary + "12", borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12,
+    backgroundColor: T.surface, borderRadius: 12,
+    paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12,
   },
-  madreBannerTxt:    { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: C.text },
+  madreBannerTxt:    { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: C.text },
   madreBannerFuerte: { fontFamily: "Inter_600SemiBold", color: C.primary },
-  encabezadoResumen:    { fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 18 },
+  encabezadoResumen:    { fontSize: 14, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 18 },
   encabezadoBtn:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-    backgroundColor: C.primary, paddingVertical: 13, borderRadius: 13 },
-  encabezadoBtnTxt:     { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
+    backgroundColor: T.primary, minHeight: 52, paddingHorizontal: 16, borderRadius: 12 },
+  encabezadoBtnTxt:     { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
-  section: { backgroundColor: C.card, borderRadius: 20, overflow: "hidden",
-    shadowColor: C.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8, elevation: 3 },
-  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 10,
-    paddingHorizontal: 18, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: C.card },
-  sectionIconBg: { width: 30, height: 30, borderRadius: 9, backgroundColor: C.primary + "15", justifyContent: "center", alignItems: "center" },
-  sectionTitle:  { fontSize: 14, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.1 },
-  sectionBody:   { padding: 18, gap: 14 },
+  section: { backgroundColor: T.background, borderRadius: 16, overflow: "hidden",
+    borderWidth: 1, borderColor: T.border,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 72,
+    paddingHorizontal: 16, paddingVertical: 14, backgroundColor: T.background },
+  sectionHeaderOpen: { borderBottomWidth: 1, borderBottomColor: T.border },
+  sectionIconBg: { width: 40, height: 40, borderRadius: 20, backgroundColor: T.surface, justifyContent: "center", alignItems: "center" },
+  sectionIconBgDone: { backgroundColor: T.lime },
+  sectionHeadText: { flex: 1, alignItems: "flex-start", gap: 6 },
+  sectionTitle:  { fontSize: 18, fontFamily: "Inter_700Bold", color: T.text, letterSpacing: -0.2 },
+  sectionBody:   { padding: 16, gap: 16 },
 
-  sigBadge:     { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E6F4EA", borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8 },
-  sigBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
+  statusChip:         { backgroundColor: T.dia, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  statusChipDone:     { backgroundColor: T.lime },
+  statusChipText:     { fontSize: 13, fontFamily: "Inter_600SemiBold", color: T.text },
+  statusChipTextDone: { color: T.onLime },
 
   lockedBanner: { flexDirection: "row", alignItems: "flex-start", gap: 8,
-    backgroundColor: "#F5F3FF", borderRadius: 10, padding: 10,
+    backgroundColor: "#F5F3FF", borderRadius: 12, padding: 12,
     borderLeftWidth: 3, borderLeftColor: "#7C3AED" },
-  lockedBannerText: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: "#6D28D9", lineHeight: 17 },
+  lockedBannerText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: "#6D28D9", lineHeight: 17 },
 
-  fieldContainer: { gap: 7 },
-  fieldLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: C.textSecondary, textTransform: "uppercase", letterSpacing: 0.6 },
-  input: { backgroundColor: C.inputBg, borderRadius: 13, borderWidth: 1.5, borderColor: C.border,
-    paddingHorizontal: 14, paddingVertical: 13, fontSize: 15, fontFamily: "Inter_400Regular", color: C.text },
-  inputMultiline:      { minHeight: 82, textAlignVertical: "top", paddingTop: 13 },
-  inputMultilineSmall: { minHeight: 58, textAlignVertical: "top", paddingTop: 13 },
+  fieldContainer: { gap: 8 },
+  fieldLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: T.textSecondary },
+  input: { backgroundColor: T.background, borderRadius: 12, borderWidth: 1, borderColor: T.borderStrong, minHeight: INPUT_HEIGHT,
+    paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, fontFamily: "Inter_400Regular", color: T.text },
+  inputFocused: { borderColor: T.bengala, borderWidth: 2, paddingHorizontal: 13 },
+  inputMultiline:      { minHeight: 96, textAlignVertical: "top", paddingTop: 13 },
+  inputMultilineSmall: { minHeight: 64, textAlignVertical: "top", paddingTop: 13 },
   // Crece con el texto hasta 3 veces su alto inicial; de ahí en adelante hace scroll por dentro.
-  inputCrece:          { maxHeight: 58 * 3 },
+  inputCrece:          { maxHeight: 64 * 3 },
   inputIndented:  { marginTop: 8, borderLeftWidth: 3, borderLeftColor: C.primary + "55", borderRadius: 10, backgroundColor: C.primary + "08" },
-  inputError:     { borderColor: C.error, backgroundColor: C.error + "0A" },
-  inputLocked:    { backgroundColor: C.inputBg, borderColor: C.border, color: C.textSecondary, opacity: 0.65 },
-  fieldError:     { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
-  fieldErrorText: { fontSize: 11, fontFamily: "Inter_400Regular", color: C.error },
+  inputError:     { borderColor: T.error, backgroundColor: "#FFF8F6" },
+  inputLocked:    { backgroundColor: T.surface, borderColor: T.border, color: C.textSecondary, opacity: 0.65 },
+  fieldError:     { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  fieldErrorText: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: T.error },
 
   zonaContainer: { flexDirection: "row", alignItems: "flex-start", gap: 10,
-    backgroundColor: C.primary + "08", borderRadius: 12, borderWidth: 1.5, borderColor: C.primary + "30", padding: 12, marginTop: 4 },
+    backgroundColor: T.surface, borderRadius: 12, borderWidth: 1, borderColor: T.border, padding: 12, marginTop: 4 },
   zonaInput:   { marginBottom: 0 },
   zonaPreview: { flexDirection: "row", alignItems: "flex-start", gap: 6,
-    backgroundColor: C.primary + "12", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
-  zonaPreviewText: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: C.primary, lineHeight: 17 },
+    backgroundColor: T.surface, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7 },
+  zonaPreviewText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: C.primary, lineHeight: 17 },
 
   selectBtn:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  selectBtnText:  { fontSize: 15, fontFamily: "Inter_400Regular", color: C.text, flex: 1 },
-  selectDropdown: { backgroundColor: C.card, borderRadius: 12, borderWidth: 1.5, borderColor: C.border,
-    overflow: "hidden", marginTop: 2, shadowColor: C.shadow, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 1, shadowRadius: 8, elevation: 4 },
+  selectBtnText:  { fontSize: 16, fontFamily: "Inter_400Regular", color: C.text, flex: 1 },
+  selectDropdown: { backgroundColor: T.background, borderRadius: 12, borderWidth: 1, borderColor: T.border,
+    overflow: "hidden", marginTop: 2, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
   selectOption:           { flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    paddingHorizontal: 14, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: C.border },
-  selectOptionActive:     { backgroundColor: C.primary + "10" },
-  selectOptionText:       { fontSize: 15, fontFamily: "Inter_400Regular", color: C.text },
+    minHeight: 52, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: T.border },
+  selectOptionActive:     { backgroundColor: T.surface },
+  selectOptionText:       { fontSize: 16, fontFamily: "Inter_400Regular", color: C.text },
   selectOptionTextActive: { fontFamily: "Inter_600SemiBold", color: C.primary },
 
   emailHint: { flexDirection: "row", alignItems: "flex-start", gap: 9,
-    backgroundColor: C.primary + "0D", borderRadius: 11, padding: 12, borderLeftWidth: 3, borderLeftColor: C.primary },
-  emailHintText: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 18 },
+    backgroundColor: T.surface, borderRadius: 12, padding: 12 },
+  emailHintText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 18 },
 
   infoBox:  { flexDirection: "row", alignItems: "flex-start", gap: 9,
-    backgroundColor: C.primary + "0D", borderRadius: 11, padding: 12, borderLeftWidth: 3, borderLeftColor: C.primary },
-  infoText: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 18 },
+    backgroundColor: T.surface, borderRadius: 12, padding: 12 },
+  infoText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 18 },
 
   row:     { flexDirection: "row", gap: 12 },
   rowHalf: { flex: 1 },
-  divider: { height: 1, backgroundColor: C.border, marginVertical: 2 },
+  divider: { height: 1, backgroundColor: T.border, marginVertical: 2 },
 
   servicesGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   serviceItem:  { width: "47%" },
-  serviceLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: C.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
-  serviceInput: { paddingVertical: 11, fontSize: 14 },
+  serviceLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: T.textSecondary },
+  serviceInput: { paddingVertical: 11, fontSize: 15 },
 
   usoRow:            { flexDirection: "row", alignItems: "center", gap: 12 },
-  usoLabel:          { width: 130, fontSize: 13, fontFamily: "Inter_500Medium", color: C.text },
+  usoLabel:          { width: 120, fontSize: 14, fontFamily: "Inter_500Medium", color: C.text },
   usoInputContainer: { flex: 1 },
 
   fachadaDivider:  { height: 1, backgroundColor: C.border, marginVertical: 6 },
   fachadaSubHeader:{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
-  fachadaSubIconBg:{ width: 26, height: 26, borderRadius: 8, backgroundColor: C.primary + "18", justifyContent: "center", alignItems: "center" },
-  fachadaSubTitle: { fontSize: 13, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.1 },
-  fachadaSubDesc:  { fontSize: 12, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 17, marginBottom: 8, marginLeft: 34 },
+  fachadaSubIconBg:{ width: 28, height: 28, borderRadius: 14, backgroundColor: T.surface, justifyContent: "center", alignItems: "center" },
+  fachadaSubTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.1 },
+  fachadaSubDesc:  { fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 17, marginBottom: 8, marginLeft: 34 },
 
   sigConfirm:     { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
-  sigConfirmText: { fontSize: 12, fontFamily: "Inter_500Medium", color: C.accent },
+  sigConfirmText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: T.primary },
 
-  summary: { backgroundColor: C.card, borderRadius: 20, padding: 18, gap: 10,
-    shadowColor: C.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8, elevation: 3 },
-  summaryTitle:          { fontSize: 13, fontFamily: "Inter_700Bold", color: C.text, marginBottom: 6, letterSpacing: -0.1 },
+  summary: { backgroundColor: T.background, borderRadius: 16, padding: 16, gap: 12,
+    borderWidth: 1, borderColor: T.border,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
+  summaryTitle:          { fontSize: 18, fontFamily: "Inter_700Bold", color: T.text, marginBottom: 6, letterSpacing: -0.1 },
   summaryItem:           { flexDirection: "row", alignItems: "center", gap: 10 },
-  summaryIconWrap:       { width: 24, height: 24, borderRadius: 7, backgroundColor: C.border, justifyContent: "center", alignItems: "center" },
-  summaryIconWrapFilled: { backgroundColor: C.accent + "18" },
-  summaryLabel:          { fontSize: 12, fontFamily: "Inter_600SemiBold", color: C.textSecondary, width: 100 },
-  summaryValue:          { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: C.textSecondary },
+  summaryIconWrap:       { width: 28, height: 28, borderRadius: 14, backgroundColor: T.surface, justifyContent: "center", alignItems: "center" },
+  summaryIconWrapFilled: { backgroundColor: T.lime },
+  summaryLabel:          { fontSize: 13, fontFamily: "Inter_600SemiBold", color: T.textSecondary, width: 110 },
+  summaryValue:          { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary },
   summaryValueFilled:    { color: C.text, fontFamily: "Inter_500Medium" },
   uploadNote: { flexDirection: "row", alignItems: "flex-start", gap: 7,
-    backgroundColor: C.inputBg, borderRadius: 10, padding: 10, marginTop: 4, borderWidth: 1, borderColor: C.border },
-  uploadNoteText: { flex: 1, fontSize: 11, fontFamily: "Inter_400Regular", color: C.textSecondary, lineHeight: 16 },
+    backgroundColor: T.surface, borderRadius: 12, padding: 12, marginTop: 4 },
+  uploadNoteText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: T.textSecondary, lineHeight: 18 },
 
   preguardadoBtn: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
-    backgroundColor: C.card, borderRadius: 16, paddingVertical: 17, marginTop: 4,
-    borderWidth: 2, borderColor: C.primary,
-    shadowColor: C.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 6, elevation: 3,
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    backgroundColor: T.background, borderRadius: 12, height: 52,
+    borderWidth: 1, borderColor: T.primary,
   },
-  preguardadoText: { fontSize: 17, fontFamily: "Inter_700Bold", color: C.primary, letterSpacing: -0.2 },
+  preguardadoText: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: T.primary },
 
-  submitBtn:         { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
-    backgroundColor: C.accent, borderRadius: 16, paddingVertical: 19, marginTop: 4,
-    shadowColor: C.accent, shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 8 },
+  submitBtn:         { flex: 1.6, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    backgroundColor: T.primary, borderRadius: 12, height: 52 },
   submitBtnPressed:  { opacity: 0.85, transform: [{ scale: 0.985 }] },
   submitBtnDisabled: { opacity: 0.6 },
-  submitText:        { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: -0.2 },
+  submitText:        { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
 
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.38)", zIndex: 10 },
   sidebar: { position: "absolute", top: 0, left: 0, bottom: 0, width: SIDEBAR_WIDTH,
@@ -1989,10 +2154,10 @@ const styles = StyleSheet.create({
   sidebarLogoText:   { fontSize: 18, fontFamily: "Inter_700Bold", color: "#fff" },
   sidebarAppName:    { fontSize: 15, fontFamily: "Inter_700Bold", color: C.text, letterSpacing: -0.2 },
   sidebarAppSub:     { fontSize: 11, fontFamily: "Inter_400Regular", color: C.textSecondary },
-  sidebarClose:      { width: 32, height: 32, borderRadius: 9, backgroundColor: C.inputBg, justifyContent: "center", alignItems: "center" },
+  sidebarClose:      { width: 48, height: 48, borderRadius: 24, backgroundColor: C.inputBg, justifyContent: "center", alignItems: "center" },
   sidebarDivider:    { height: 1, backgroundColor: C.border, marginHorizontal: 18, marginVertical: 6 },
 
-  sidebarItem:            { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingVertical: 13 },
+  sidebarItem:            { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, minHeight: 56 },
   sidebarItemActive:      { backgroundColor: C.primary + "10", borderRadius: 13, marginHorizontal: 8 },
   sidebarItemIcon:        { width: 34, height: 34, borderRadius: 10, backgroundColor: C.inputBg, justifyContent: "center", alignItems: "center" },
   sidebarItemIconActive:  { backgroundColor: C.primary },
@@ -2008,15 +2173,15 @@ const styles = StyleSheet.create({
   sidebarUserAvatarText: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" },
   sidebarUserName:       { fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.text },
   sidebarUserRole:       { fontSize: 11, fontFamily: "Inter_400Regular", color: C.textSecondary },
-  sidebarLogoutBtn:      { width: 32, height: 32, borderRadius: 9, backgroundColor: C.error + "15", justifyContent: "center", alignItems: "center" },
+  sidebarLogoutBtn:      { width: 48, height: 48, borderRadius: 24, backgroundColor: C.error + "15", justifyContent: "center", alignItems: "center" },
 sidebarBadge: {
-  backgroundColor: C.accent, borderRadius: 10,
+  backgroundColor: T.lime, borderRadius: 10,
   paddingHorizontal: 7, paddingVertical: 2, minWidth: 20, alignItems: 'center',
 },
-sidebarBadgeText: { fontSize: 11, fontFamily: 'Inter_700Bold', color: '#fff' },
+sidebarBadgeText: { fontSize: 12, fontFamily: 'Inter_700Bold', color: T.onLime },
 
-  errorSummary:       { backgroundColor: "#FFF5F5", borderRadius: 14, padding: 16, borderWidth: 1.5, borderColor: "#FEB2B2", gap: 8 },
+  errorSummary:       { backgroundColor: "#FFF8F6", borderRadius: 16, padding: 16, borderWidth: 1, borderColor: T.error, gap: 8 },
   errorSummaryHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
-  errorSummaryTitle:  { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#E53E3E" },
-  errorSummaryItem:   { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C53030", paddingLeft: 4 },
+  errorSummaryTitle:  { fontSize: 16, fontFamily: "Inter_600SemiBold", color: T.error },
+  errorSummaryItem:   { fontSize: 14, fontFamily: "Inter_400Regular", color: T.error, paddingLeft: 4 },
 });

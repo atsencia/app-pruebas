@@ -7,10 +7,9 @@ import {
   Pressable,
   ActivityIndicator,
   Platform,
-  KeyboardAvoidingView,
-  ScrollView,
 } from "react-native";
 import { router } from "expo-router";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -78,11 +77,9 @@ export default function LoginScreen() {
     Platform.OS === "web" ? Math.max(insets.bottom, 34) : insets.bottom;
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: C.primary }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <ScrollView
+    <View style={{ flex: 1, backgroundColor: C.primary }}>
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         contentContainerStyle={[
           styles.scroll,
           { paddingTop: topPadding + 20, paddingBottom: bottomPadding + 20 },
@@ -174,8 +171,8 @@ export default function LoginScreen() {
         </View>
 
         <Text style={styles.version}>v2.2.3 — Sencia</Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }
 

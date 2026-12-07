@@ -3,6 +3,7 @@ import {
   View, Text, TextInput, StyleSheet,
   Modal, TouchableOpacity, Pressable,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Feather } from '@expo/vector-icons';
 import Colors from '@/constants/colors';
 
@@ -30,7 +31,9 @@ export default function GuardarBorradorModal({ visible, nombreSugerido, onGuarda
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancelar}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancelar}
+      statusBarTranslucent navigationBarTranslucent>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <Pressable style={styles.backdrop} onPress={onCancelar}>
         <Pressable style={styles.card} onPress={() => {}}>
 
@@ -78,6 +81,7 @@ export default function GuardarBorradorModal({ visible, nombreSugerido, onGuarda
 
         </Pressable>
       </Pressable>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

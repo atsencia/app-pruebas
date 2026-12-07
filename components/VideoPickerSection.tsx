@@ -254,6 +254,8 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
                 style={styles.removeVideoBtn}
                 onPress={() => removeVideo(index)}
                 hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Quitar video ${index + 1}`}
               >
                 <Feather name="trash-2" size={16} color={C.error} />
               </Pressable>
@@ -263,6 +265,8 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
           <Pressable
             style={({ pressed }) => [styles.addMoreVideoBtn, pressed && { opacity: 0.7 }]}
             onPress={showOptions}
+            accessibilityRole="button"
+            accessibilityLabel="Agregar otro video"
           >
             <Feather name="plus" size={16} color={C.primary} />
             <Text style={styles.addMoreVideoBtnText}>Agregar otro video</Text>
@@ -272,6 +276,8 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
         <Pressable
           style={({ pressed }) => [styles.emptyBtn, pressed && { opacity: 0.8 }]}
           onPress={showOptions}
+          accessibilityRole="button"
+          accessibilityLabel="Agregar videos"
         >
           <View style={styles.emptyIconBg}>
             <Feather name="video" size={26} color={C.primary} />
@@ -311,18 +317,18 @@ const styles = StyleSheet.create({
   videoCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#EFF3F8",
+    backgroundColor: "#fff",
     borderRadius: 12,
     padding: 12,
     gap: 12,
     borderWidth: 1,
-    borderColor: C.border,
+    borderColor: "#EBEBEB",
   },
   videoPreview: {
-    width: 52,
-    height: 52,
-    borderRadius: 10,
-    backgroundColor: "#fff",
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: "#F7F7F7",
     justifyContent: "center",
     alignItems: "center",
     position: "relative",
@@ -343,56 +349,54 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   videoInfo: { flex: 1, gap: 4 },
-  videoFilename: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.text },
+  videoFilename: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.text },
   videoDurationRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  videoDuration: { fontSize: 11, fontFamily: "Inter_400Regular", color: C.textSecondary },
+  videoDuration: { fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary },
   videoStatusBadge: { flexDirection: "row", alignItems: "center", gap: 4 },
-  videoStatusText: { fontSize: 11, fontFamily: "Inter_500Medium", color: C.accent },
+  videoStatusText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#161616" },
   removeVideoBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#FEF2F2",
-    borderWidth: 1,
-    borderColor: "#FECACA",
+    backgroundColor: "#F7F7F7",
   },
   addMoreVideoBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: "#EFF3F8",
+    minHeight: 52,
+    borderRadius: 12,
+    backgroundColor: "#F7F7F7",
     borderWidth: 1.5,
-    borderColor: C.border,
+    borderColor: "#B0B0B0",
     borderStyle: "dashed",
   },
-  addMoreVideoBtnText: { fontSize: 13, fontFamily: "Inter_500Medium", color: C.primary },
+  addMoreVideoBtnText: { fontSize: 15, fontFamily: "Inter_500Medium", color: C.primary },
 
   emptyBtn: {
     alignItems: "center",
     gap: 8,
     paddingVertical: 20,
-    backgroundColor: "#EFF3F8",
-    borderRadius: 14,
+    backgroundColor: "#F7F7F7",
+    borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: C.border,
+    borderColor: "#B0B0B0",
     borderStyle: "dashed",
   },
   emptyIconBg: {
     width: 52,
     height: 52,
-    borderRadius: 14,
+    borderRadius: 26,
     backgroundColor: "#fff",
     justifyContent: "center",
     alignItems: "center",
   },
-  emptyTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: C.text },
+  emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: C.text },
   emptySubtitle: {
-    fontSize: 12,
+    fontSize: 13,
     fontFamily: "Inter_400Regular",
     color: C.textSecondary,
     textAlign: "center",
@@ -404,16 +408,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     backgroundColor: "#fff",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: C.border,
+    borderColor: "#EBEBEB",
   },
-  emptyChipText: { fontSize: 11, fontFamily: "Inter_500Medium", color: C.primary },
+  emptyChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: C.primary },
 
   footerText: {
-    fontSize: 11,
+    fontSize: 13,
     fontFamily: "Inter_400Regular",
     color: C.textSecondary,
     textAlign: "center",

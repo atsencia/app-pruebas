@@ -23,6 +23,9 @@ export default function TrueFalseButton({ onChange}: Props) {
           value === true && styles.trueActive
         ]}
         onPress={() => handlePress(true)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: value === true }}
+        accessibilityLabel="Verdadero"
       >
         <Text style={[
           styles.text,
@@ -38,6 +41,9 @@ export default function TrueFalseButton({ onChange}: Props) {
           value === false && styles.falseActive
         ]}
         onPress={() => handlePress(false)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: value === false }}
+        accessibilityLabel="Falso"
       >
         <Text style={[
           styles.text,
@@ -54,29 +60,32 @@ export default function TrueFalseButton({ onChange}: Props) {
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    gap: 10,
+    gap: 8,
   },
   button: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
+    minHeight: 48,
+    justifyContent: "center",
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#ccc",
+    borderColor: "#EBEBEB",
+    backgroundColor: "#fff",
     alignItems: "center",
   },
   text: {
-    color: "#555",
-    fontWeight: "600",
+    color: "#6A6A6A",
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
   },
 
   // Estados activos
   trueActive: {
-    backgroundColor: "#22c55e",
-    borderColor: "#22c55e",
+    backgroundColor: "#161616",
+    borderColor: "#161616",
   },
   falseActive: {
-    backgroundColor: "#ef4444",
-    borderColor: "#ef4444",
+    backgroundColor: "#161616",
+    borderColor: "#161616",
   },
   activeText: {
     color: "#fff",

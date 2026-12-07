@@ -8,8 +8,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, TextInput, StyleSheet, Modal, Pressable, ScrollView,
-  KeyboardAvoidingView, Platform,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Feather } from '@expo/vector-icons';
 import Colors from '@/constants/colors';
 import ToggleField from '@/components/ToggleField';
@@ -194,8 +194,9 @@ export default function EncabezadoInicialModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={cerrar}>
-      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={cerrar}
+      statusBarTranslucent navigationBarTranslucent>
+      <KeyboardAvoidingView style={styles.backdrop} behavior="padding">
         <Pressable style={StyleSheet.absoluteFill} onPress={editando ? undefined : onClose} />
 
         <View style={styles.card}>
@@ -247,7 +248,7 @@ export default function EncabezadoInicialModal({
           )}
 
           {/* Cuerpo */}
-          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}
+          <KeyboardAwareScrollView bottomOffset={16} style={styles.body} contentContainerStyle={styles.bodyContent}
             keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
             {GRUPOS.map(g => (
               <View key={g.titulo} style={styles.grupo}>
@@ -255,7 +256,7 @@ export default function EncabezadoInicialModal({
                 {g.campos.map(d => (editando && !d.fija ? renderEditor(d) : renderFila(d)))}
               </View>
             ))}
-          </ScrollView>
+          </KeyboardAwareScrollView>
 
           {/* Pie */}
           <View style={styles.footer}>

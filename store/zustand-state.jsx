@@ -32,6 +32,7 @@ const initialFormData = {
   codigoProyecto:  '',         // ej. 'movistar_arena_2025'
   encabezadoVersion: null,     // versión del encabezado con la que se llenó una zona (V1, V2…)
   actaMadreUuid:   null,       // zona: UUID del acta madre de su lote (ver iniciarLote)
+  iniciado:        false,      // la pantalla de inicio ya se pasó ("¿Nueva acta?"); solo local, no se sube
 planTopografico: false,
 observacionesProfesional: "",  // ← agrégala de vuelta
   fotos: [], fotosFachada: [], videos: [], documentosAdicionales: [],
