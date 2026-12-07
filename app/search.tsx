@@ -46,6 +46,20 @@ export type Registro = {
   nota_revision?: string | null;
 };
 
+// El backend exige al menos 2 caracteres (si no, responde 400).
+const MIN_BUSQUEDA = 2;
+
+// Mensaje legible a partir de una respuesta no-OK del backend: usa su `error`
+// en vez de un texto genérico, y avisa si la sesión venció.
+async function mensajeDeError(response: Response, porDefecto: string): Promise<string> {
+  if (response.status === 401) return "Tu sesión venció. Cierra sesión y vuelve a entrar.";
+  try {
+    const body = await response.json();
+    if (body?.error) return body.error;
+  } catch {}
+  return `${porDefecto} (código ${response.status})`;
+}
+
 export default function SearchScreen() {
   const [modoDevueltas, setModoDevueltas] = useState(false);
   const insets = useSafeAreaInsets();
@@ -75,7 +89,7 @@ const url = `${API_BASE}/api/registros/buscar?q=${encodeURIComponent(q)}`;
         },
       });
  
-      if (!response.ok) throw new Error("Error al buscar registros");
+      if (!response.ok) throw new Error(await mensajeDeError(response, "Error al buscar registros"));
 
       const data = await response.json();
       console.log("Datos recibidos del backend:", data);
@@ -109,7 +123,7 @@ const url = `${API_BASE}/api/registros/buscar?q=${encodeURIComponent(q)}`;
         "Authorization": `Bearer ${user?.token}`,
       },
     });
-    if (!response.ok) throw new Error("Error al obtener devueltas");
+    if (!response.ok) throw new Error(await mensajeDeError(response, "Error al obtener devueltas"));
     const data = await response.json();
     setResultados(data.data ?? []);
   } catch (e: any) {
@@ -128,8 +142,15 @@ const url = `${API_BASE}/api/registros/buscar?q=${encodeURIComponent(q)}`;
     fetchDevueltas();
     return;
   }
+    // Con menos de 2 letras no se consulta: el backend lo rechazaría.
+    if (query.trim().length < MIN_BUSQUEDA) {
+      setResultados([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     const timer = setTimeout(() => {
-      fetchRegistros(query);
+      fetchRegistros(query.trim());
     }, 1000);
 
     return () => clearTimeout(timer);
@@ -215,6 +236,8 @@ const url = `${API_BASE}/api/registros/buscar?q=${encodeURIComponent(q)}`;
             ? "Buscando..."
             : error
             ? error
+            : !modoDevueltas && query.trim().length < MIN_BUSQUEDA
+            ? "Escribe al menos 2 letras para buscar"
             : resultados.length === 0
             ? "Sin resultados"
             : resultados.length === 1
@@ -256,7 +279,11 @@ const url = `${API_BASE}/api/registros/buscar?q=${encodeURIComponent(q)}`;
             <View style={styles.empty}>
               <Feather name="search" size={36} color={C.textSecondary} style={{ opacity: 0.3, marginBottom: 12 }} />
               <Text style={styles.emptyText}>
-                {query ? `Sin resultados para "${query}"` : "Ingresa un término para buscar"}
+                {modoDevueltas
+                  ? "No hay actas devueltas"
+                  : query.trim().length >= MIN_BUSQUEDA
+                  ? `Sin resultados para "${query.trim()}"`
+                  : "Escribe al menos 2 letras: nombre, documento o dirección"}
               </Text>
             </View>
           ) : null
