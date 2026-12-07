@@ -6,6 +6,7 @@ import {
   Pressable,
   Text,
   Alert,
+  Image,
 } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Feather } from "@expo/vector-icons";
@@ -23,22 +24,58 @@ interface Props {
   // Firma a mano: paths SVG separados por "|". Firma con el nombre: PNG en
   // data URI (data:image/png;base64,...), igual que la firma por link.
   onSignatureChange: (firma: string | null) => void;
+  // La firma que ya está en el formulario. El pad se desmonta cuando se cierra
+  // la sección (y al abrir un borrador), así que con esto la vuelve a mostrar.
+  value?: string | null;
   // Nombre del firmante (el input de arriba). Habilita "Firmar con el nombre".
   nombre?: string;
 }
 
 export const FUENTE_FIRMA_NOMBRE = "GreatVibes_400Regular";
 
-export default function SignaturePad({ onSignatureChange, nombre = "" }: Props) {
-  const [paths, setPaths] = useState<string[]>([]);
+type Modo = "dibujo" | "nombre" | "imagen";
+
+// Traduce una firma guardada al estado del pad:
+// - "M…|M…": trazos SVG → se vuelven a dibujar y se puede seguir firmando.
+// - "data:image/png…": firma con el nombre → vuelve al modo nombre.
+// - http(s)/file/content: firma ya subida (al editar un acta) → se muestra la imagen.
+const desdeValor = (v?: string | null): { modo: Modo; paths: string[]; imagen: string | null } => {
+  if (!v) return { modo: "dibujo", paths: [], imagen: null };
+  if (v.startsWith("data:")) return { modo: "nombre", paths: [], imagen: null };
+  if (/^(https?|file|content):/.test(v)) return { modo: "imagen", paths: [], imagen: v };
+  return { modo: "dibujo", paths: v.split("|").filter(Boolean), imagen: null };
+};
+
+export default function SignaturePad({ onSignatureChange, nombre = "", value }: Props) {
+  const inicial = useRef(desdeValor(value)).current;
+  const [paths, setPaths] = useState<string[]>(inicial.paths);
   // "dibujo": firma con el dedo. "nombre": el nombre en cursiva, capturado como PNG.
-  const [modo, setModo] = useState<"dibujo" | "nombre">("dibujo");
+  // "imagen": firma que ya venía como archivo/URL; para cambiarla, "Limpiar".
+  const [modo, setModo] = useState<Modo>(inicial.modo);
+  const [imagen, setImagen] = useState<string | null>(inicial.imagen);
   const modoRef = useRef(modo);
   modoRef.current = modo;
   const shotRef = useRef<ViewShot>(null);
   const nombreFirma = nombre.trim();
   const currentPath = useRef<Point[]>([]);
-  const allPaths = useRef<string[]>([]);
+  const allPaths = useRef<string[]>(inicial.paths);
+
+  // Lo último que el pad le pasó al formulario. Si `value` cambia por otra vía
+  // (se carga un borrador con la sección abierta), se vuelve a sincronizar.
+  const ultimoEmitido = useRef<string | null | undefined>(value);
+  const emitir = useCallback((firma: string | null) => {
+    ultimoEmitido.current = firma;
+    onSignatureChange(firma);
+  }, [onSignatureChange]);
+  useEffect(() => {
+    if (value === ultimoEmitido.current) return;
+    ultimoEmitido.current = value;
+    const e = desdeValor(value);
+    allPaths.current = e.paths;
+    setPaths(e.paths);
+    setImagen(e.imagen);
+    setModo(e.modo);
+  }, [value]);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
 
   const pointsToPath = (points: Point[]): string => {
@@ -83,9 +120,10 @@ export default function SignaturePad({ onSignatureChange, nombre = "" }: Props) 
   const clearSignature = useCallback(() => {
     allPaths.current = [];
     setPaths([]);
+    setImagen(null);
     setModo("dibujo");
-    onSignatureChange(null);
-  }, [onSignatureChange]);
+    emitir(null);
+  }, [emitir]);
 
   const firmarConNombre = () => {
     if (!nombreFirma) {
@@ -94,6 +132,7 @@ export default function SignaturePad({ onSignatureChange, nombre = "" }: Props) 
     }
     allPaths.current = [];
     setPaths([]);
+    setImagen(null);
     setModo("nombre");
   };
 
@@ -102,7 +141,7 @@ export default function SignaturePad({ onSignatureChange, nombre = "" }: Props) 
   useEffect(() => {
     if (modo !== "nombre") return;
     if (!nombreFirma) {
-      onSignatureChange(null);
+      emitir(null);
       return;
     }
     let cancelado = false;
@@ -110,7 +149,7 @@ export default function SignaturePad({ onSignatureChange, nombre = "" }: Props) 
     const t = setTimeout(async () => {
       try {
         const uri = await shotRef.current?.capture?.();
-        if (!cancelado && uri) onSignatureChange(uri);
+        if (!cancelado && uri) emitir(uri);
       } catch (e: any) {
         console.warn("[SignaturePad] no se pudo capturar la firma:", e?.message);
       }
@@ -135,7 +174,7 @@ export default function SignaturePad({ onSignatureChange, nombre = "" }: Props) 
         {...panResponder.panHandlers}
         onTouchEnd={() => {
           if (modoRef.current === "dibujo" && allPaths.current.length > 0) {
-            onSignatureChange(allPaths.current.join("|"));
+            emitir(allPaths.current.join("|"));
           }
         }}
       >
@@ -157,6 +196,14 @@ export default function SignaturePad({ onSignatureChange, nombre = "" }: Props) 
               />
             ))}
           </Svg>
+        )}
+        {modo === "imagen" && imagen && (
+          <Image
+            source={{ uri: imagen }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="contain"
+            accessibilityLabel="Firma guardada"
+          />
         )}
         {modo === "nombre" && dimensions.width > 0 && (
           <ViewShot

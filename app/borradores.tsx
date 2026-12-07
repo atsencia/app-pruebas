@@ -254,7 +254,7 @@ const subidos    = (borradores as any[]).filter((b: any) => b.estado === 'subido
             <Feather name="inbox" size={48} color={C.textSecondary} style={{ opacity: 0.2, marginBottom: 12 }} />
             <Text style={styles.emptyTitle}>Sin borradores</Text>
             <Text style={styles.emptySubtitle}>
-              Usa el botón "Preguardado" en el formulario para guardar actas localmente
+              Usa el botón “Borrador” en el formulario para guardar actas localmente
             </Text>
             <TouchableOpacity style={styles.emptyBtn} onPress={() => router.push('/form' as any)}>
               <Feather name="plus" size={15} color="#fff" />

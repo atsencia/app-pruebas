@@ -14,6 +14,8 @@ const LOGO_ALTO = 88;
 // lado largo en LADO_LARGO px. Así la foto no se recorta y la marca queda
 // siempre en la misma esquina de la foto, sin importar cómo se sostuvo el
 // celular. Una foto vertical 3:4 da 1080×1440, igual que antes.
+// Ojo: el lienzo se mide en dp; el tamaño final en píxeles lo fija `options`
+// del ViewShot (ver abajo).
 const LADO_LARGO = 1440;
 const TAM_POR_DEFECTO = { ancho: 1080, alto: 1440 };
 
@@ -83,7 +85,11 @@ export default function WatermarkProcessor({ photoUri, logoUri, onCapture }: Pro
     <ViewShot
       ref={shotRef}
       style={[styles.offscreen, { width: tam.ancho, height: tam.alto }]}
-      options={{ format: "jpg", quality: 0.85 }}
+      // width/height fijan el tamaño del JPG en píxeles reales. Sin ellos
+      // ViewShot captura el lienzo (que mide en dp) × la densidad de pantalla:
+      // en un celular de densidad ~3 cada foto salía de ~3240×4320 (varios MB)
+      // en vez de 1080×1440, y eso es lo que hacía lenta la subida con datos.
+      options={{ format: "jpg", quality: 0.85, width: tam.ancho, height: tam.alto }}
     >
       <View onLayout={handleLayout} style={{ width: tam.ancho, height: tam.alto }}>
         <Image
