@@ -28,7 +28,10 @@ import { API_BASE } from "@/constants/api";
 import { useLocalSearchParams } from "expo-router";
 import { useFormStore, useBorradores  } from '../store/zustand-state';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
-import { generarIDUnico } from '@/services/FtpuploadServices';
+import { generarIDUnico, firmasPersonalSitio } from '@/services/FtpuploadServices';
+import PersonalSitioSection, { PERSONAL_SITIO_VACIO, PersonalSitio, faltantesPersonalSitio } from '@/components/PersonalSitioSection';
+import VistaPreviaActa from '@/components/VistaPreviaActa';
+import { precargarPlantillaActa } from '@/services/plantillaActa';
 import QueueStatusBar from '@/components/QueueStatusBar';
 import LoteMovistarArena from '@/components/LoteMovistarArena';
 import { useLoteMovistarArena, CODIGO_PROYECTO_MOVISTAR, versionesDeLote, cabeceraDesdeActa } from '@/store/zustand-state';
@@ -131,6 +134,8 @@ export interface FormData {
   codigoProyecto: string;
   encabezadoVersion: number | null;
   actaMadreUuid: string | null;
+  personalSitio: PersonalSitio | null;
+  revisionPropietario: { fecha: string } | null;
 }
 
 interface FieldErrors {
@@ -384,6 +389,14 @@ export default function FormScreen() {
       const [modalBorradorVisible, setModalBorradorVisible]   = useState(false);
       const [modalTemplateVisible, setModalTemplateVisible]   = useState(false);
       const [borradorActivoId,     setBorradorActivoId]       = useState<string | null>(null);
+      const [vistaPreviaVisible,   setVistaPreviaVisible]     = useState(false);
+      const [datosVistaPrevia,     setDatosVistaPrevia]       = useState<object | null>(null);
+
+  // Borradores y formularios anteriores a dic 2026 no traen personalSitio.
+  const personalSitio: PersonalSitio = form.personalSitio ?? PERSONAL_SITIO_VACIO;
+
+  // Deja el formato del acta guardado para la vista previa sin señal.
+  useEffect(() => { precargarPlantillaActa(); }, []);
 
   // ── Cargar acta existente ──────────────────
   useEffect(() => {
@@ -461,9 +474,27 @@ export default function FormScreen() {
         setField("firmaConcesionario",     conFirmaLocal(f.firmaConcesionario)     ?? { nombre: "", cedula: "", cargo: "", firma: null });
         setField("firmaProfesional",       conFirmaLocal(f.firmaProfesional)       ?? { nombre: "", cedula: "", cargo: "", firma: null });
         setField("firmaPropietarioPredio", conFirmaLocal(f.firmaPropietarioPredio) ?? { nombre: "", correo: "", celular: "", firma: null });
-        setField("fotos", data.multimedia?.fotos?.map((ff: any) => ({
+        // Las firmas del personal en sitio vienen como "fotos" (evidencia) con
+        // tipo firma_sitio: no son fotos del formulario, vuelven a personalSitio.
+        const todasFotos: any[] = data.multimedia?.fotos ?? [];
+        setField("fotos", todasFotos.filter((ff) => ff.tipo !== "firma_sitio").map((ff: any) => ({
           uri: urlDelServidor(ff.url), descripcion: ff.descripcion ?? "",
-        })) ?? []);
+        })));
+        if (f.personalSitio) {
+          const urlFirma = (archivo?: string | null) =>
+            archivo ? urlDelServidor(todasFotos.find((ff) => ff.nombre === archivo)?.url) ?? null : null;
+          const conUrl = (p: any, base: any) => ({ ...base, ...(p ?? {}), firma: urlFirma(p?.firma) });
+          setField("personalSitio", {
+            ...PERSONAL_SITIO_VACIO,
+            cuadrillaId: f.personalSitio.cuadrillaId ?? null,
+            cuadrilla:   f.personalSitio.cuadrilla   ?? "",
+            tecnico:       conUrl(f.personalSitio.tecnico,       PERSONAL_SITIO_VACIO.tecnico),
+            social:        conUrl(f.personalSitio.social,        PERSONAL_SITIO_VACIO.social),
+            sencia:        conUrl(f.personalSitio.sencia,        PERSONAL_SITIO_VACIO.sencia),
+            interventoria: conUrl(f.personalSitio.interventoria, PERSONAL_SITIO_VACIO.interventoria),
+          });
+        }
+        setField("revisionPropietario", f.revisionPropietario ?? null);
         setField("fotosFachada", data.multimedia?.fotosFachada?.map((ff: any) => ({
           uri: urlDelServidor(ff.url), descripcion: ff.descripcion ?? "",
         })) ?? []);
@@ -669,12 +700,6 @@ export default function FormScreen() {
   const fechaVersionEnUso = versionesLote.find((v: any) => v.numero === versionEnUso)?.creadoEn;
   const set = (key: keyof FormData, value: any) => setField(key, value);
 
-  const setFirma = (
-    who: "firmaConcesionario" | "firmaProfesional",
-    field: keyof FirmaPersona,
-    value: any
-  ) => setField(who, { ...form[who], [field]: value });
-
   const setFirmaProp = (field: keyof FirmaPropietarioPredio, value: any) =>
     setField("firmaPropietarioPredio", { ...form.firmaPropietarioPredio, [field]: value });
 
@@ -779,6 +804,10 @@ export default function FormScreen() {
     firmaConcesionario:     form.firmaConcesionario,
     firmaProfesional:       form.firmaProfesional,
     firmaPropietarioPredio: form.firmaPropietarioPredio,
+    // Las firmas van como data URI/archivo; FtpuploadServices las sube como
+    // evidencia y deja aquí solo el nombre del archivo.
+    personalSitio,
+    revisionPropietario: form.revisionPropietario ?? null,
     fotosCount:        form.fotos.length,
     fotosFachadaCount: form.fotosFachada.length,
     videosCount:       form.videos.length,
@@ -791,9 +820,22 @@ export default function FormScreen() {
   });
 
   // ── Submit ──────────────────────────────────
-  const handleSubmit = async () => {
+  const handleSubmit = async (confirmado = false) => {
     if (!validate()) {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+    const faltan = faltantesPersonalSitio(personalSitio);
+    if (faltan.length && !confirmado) {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      Alert.alert(
+        "Falta información del personal en sitio",
+        `${faltan.map((x) => `• ${x}`).join("\n")}\n\n¿Enviar el acta de todas formas?`,
+        [
+          { text: "Completar", style: "cancel" },
+          { text: "Enviar igual", style: "destructive", onPress: () => handleSubmit(true) },
+        ],
+      );
       return;
     }
     setIsSubmitting(true);
@@ -846,6 +888,38 @@ export default function FormScreen() {
     }
   };
 
+  // ── Vista previa del acta ───────────────────
+  // Misma forma que GET /api/registros/:uuid/acta, con archivos locales.
+  const abrirVistaPrevia = () => {
+    const d = buildDatos();
+    const media = (lista: { uri: string; descripcion?: string }[]) =>
+      lista.map((x) => ({ url: x.uri, descripcion: x.descripcion ?? "" }));
+    setDatosVistaPrevia({
+      registro: {
+        id: null,
+        num_acta: "VISTA PREVIA",
+        tipo_acta: form.tipoActa,
+        estado: "completa",
+        nombre: d.nombre,
+        cedula: d.cedula,
+        direccion: d.direccion,
+        creado_en: new Date().toISOString(),
+        firmas_link: {},
+      },
+      acta: d,
+      multimedia: {
+        fotos: [
+          ...media(form.fotos),
+          ...firmasPersonalSitio(personalSitio).map((f) => ({ url: f.raw, descripcion: f.desc, tipo: "firma_sitio" })),
+        ],
+        fotosFachada: media(form.fotosFachada),
+        videos: form.videos.map((v: any, i: number) => ({ url: v.uri, nombre: v.filename || `Video ${i + 1}`, descripcion: "" })),
+        documentos: documentosAdicionales.map((doc) => ({ url: doc.uri, nombre: doc.nombre, descripcion: doc.descripcion })),
+      },
+    });
+    setVistaPreviaVisible(true);
+  };
+
   // ── Preguardado ─────────────────────────────
   const handlePreguardado = async () => {
     console.log("hola mundo");
@@ -876,9 +950,8 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
     !!((form.nombre ?? "").trim() && (form.cedula ?? "").trim() && (form.direccion ?? "").trim()),
     form.latitud !== null || form.fotosFachada.length > 0 || !!(form.acabadosPisos ?? "").trim() || !!(form.estadoFachada ?? "").trim(),
     ...(esMadre ? [] : [form.fotos.length > 0]),
+    faltantesPersonalSitio(personalSitio).length === 0,
     !!form.firmaPropietarioPredio.firma,
-    !!form.firmaConcesionario.firma,
-    !!form.firmaProfesional.firma,
   ];
   const seccionesCompletas = progresoSecciones.filter(Boolean).length;
 
@@ -1555,8 +1628,54 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
         </Section>
 )}
 
-        {/* 13. FIRMA — DUEÑO DEL PREDIO */}
-            <FirmaSection icon="home" title="Firma del Dueño del Predio" signed={!!form.firmaPropietarioPredio.firma}>
+        {/* 13. PERSONAL EN SITIO (va en observaciones, no en los recuadros) */}
+        <FirmaSection icon="users" title="Personal en sitio" signed={faltantesPersonalSitio(personalSitio).length === 0}>
+          <InfoBox text="Equipo PowerChina de la visita y acompañantes. No firman los recuadros del acta: quedan en observaciones y sus firmas se adjuntan como evidencia fotográfica. El Representante Delegado de Sencia y el Profesional Técnico del acta firman después, fuera del app." />
+          <PersonalSitioSection
+            value={personalSitio}
+            onChange={(p) => set("personalSitio", p)}
+            token={user?.token}
+          />
+        </FirmaSection>
+
+        {/* 14. RESUMEN (completo, antes de la firma del propietario) */}
+        <View style={styles.summary}>
+          <Text style={styles.summaryTitle}>Resumen del Registro</Text>
+          <SummaryItem icon="file-text"   label="Tipo acta"       value={form.tipoActa ? form.tipoActa.charAt(0).toUpperCase() + form.tipoActa.slice(1) : "—"} filled={!!form.tipoActa} />
+          <SummaryItem icon="user"        label="Nombre"          value={(form.nombre ?? "").trim() || "—"}  filled={!!(form.nombre ?? "").trim()} />
+          <SummaryItem icon="credit-card" label="Cédula"          value={(form.cedula ?? "").trim() || "—"}  filled={!!(form.cedula ?? "").trim()} />
+          <SummaryItem icon="map-pin"     label="Dirección"       value={direccionFinal() || "—"}             filled={!!direccionFinal()} />
+          <SummaryItem icon="phone"       label="Teléfono"        value={(form.telefono ?? "").trim() || "—"} filled={!!(form.telefono ?? "").trim()} />
+          <SummaryItem icon="briefcase"   label="Inter. nombre"   value={(form.interNombre ?? "").trim() || "—"} filled={!!(form.interNombre ?? "").trim()} />
+          <SummaryItem icon="mail"        label="Inter. correo"   value={(form.interCorreo ?? "").trim() || "—"} filled={!!(form.interCorreo ?? "").trim()} />
+          <SummaryItem icon="home"        label="Pisos"           value={form.numeroPisos ? `${form.numeroPisos} pisos — estrato ${form.estrato || "?"}` : "—"} filled={!!form.numeroPisos} />
+          <SummaryItem icon="map-pin"     label="Ubicación"       value={form.latitud !== null ? `${Number(form.latitud).toFixed(5)}, ${Number(form.longitud).toFixed(5)}` : "Sin capturar"} filled={form.latitud !== null} />
+          <SummaryItem icon="zap"         label="Servicios"       value={SERVICIOS.map((sv) => `${sv.label}: ${(form as any)[sv.key] || "N/A"}`).join(" · ")} filled={SERVICIOS.some((sv) => !!(form as any)[sv.key])} />
+          <SummaryItem icon="alert-triangle" label="Estructura"   value={[form.fisurasCerradas && "Fisuras cerradas", form.fisurasAbiertas && "Fisuras abiertas", form.grietas && "Grietas"].filter(Boolean).join(", ") || "Sin hallazgos"} filled />
+          <SummaryItem icon="camera"      label="Fotos generales" value={`${form.fotos.length} adjuntas`}        filled={form.fotos.length > 0} />
+          <SummaryItem icon="image"       label="Fotos fachada"   value={`${form.fotosFachada.length} adjuntas`} filled={form.fotosFachada.length > 0} />
+          <SummaryItem icon="video"       label="Videos"          value={`${form.videos.length} adjuntos`}       filled={form.videos.length > 0} />
+          <SummaryItem icon="paperclip"   label="Documentos"      value={`${documentosAdicionales.length} adjuntos`} filled={documentosAdicionales.length > 0} />
+          <SummaryItem icon="users"       label="Cuadrilla"       value={personalSitio.cuadrilla || "A mano"} filled={!!personalSitio.cuadrilla} />
+          <SummaryItem icon="tool"        label="Prof. técnico"   value={personalSitio.tecnico.nombre.trim() ? `${personalSitio.tecnico.nombre.trim()}${personalSitio.tecnico.firma ? (personalSitio.tecnico.precargada ? " · firma precargada" : " · firmó") : " · sin firma"}` : "—"} filled={!!personalSitio.tecnico.firma} />
+          <SummaryItem icon="heart"       label="Gestor social"   value={personalSitio.social.nombre.trim() ? `${personalSitio.social.nombre.trim()}${personalSitio.social.firma ? (personalSitio.social.precargada ? " · firma precargada" : " · firmó") : " · sin firma"}` : "—"} filled={!!personalSitio.social.firma} />
+          {personalSitio.sencia.activo && (
+            <SummaryItem icon="award"     label="Acomp. Sencia"   value={personalSitio.sencia.nombre.trim() || "—"} filled={!!personalSitio.sencia.firma} />
+          )}
+          {personalSitio.interventoria.activo && (
+            <SummaryItem icon="briefcase" label="Acomp. Interv."  value={personalSitio.interventoria.nombre.trim() || "—"} filled={!!personalSitio.interventoria.firma} />
+          )}
+          {(form.observacionesProfesional ?? "").trim() ? (
+            <View style={styles.resumenObs}>
+              <Text style={styles.summaryLabel}>Observaciones</Text>
+              <Text style={styles.resumenObsTxt}>{form.observacionesProfesional.trim()}</Text>
+            </View>
+          ) : null}
+          <SummaryItem icon="home"        label="Firma propiet."  value={form.firmaPropietarioPredio.firma ? "Capturada" : "Sin capturar"} filled={!!form.firmaPropietarioPredio.firma} />
+        </View>
+
+        {/* 15. FIRMA — DUEÑO DEL PREDIO (primero revisa la vista previa) */}
+        <FirmaSection icon="home" title="Firma del Dueño del Predio" signed={!!form.firmaPropietarioPredio.firma}>
           <InfoBox text="Datos de contacto y firma manuscrita del propietario o residente del predio." />
           <View style={styles.row}>
             <View style={styles.rowHalf}>
@@ -1580,105 +1699,42 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               keyboardType="email-address" autoCapitalize="none" />
           </Field>
            
-          <Field label="Firma">
-            <SignaturePad value={form.firmaPropietarioPredio.firma} nombre={form.firmaPropietarioPredio.nombre} onSignatureChange={(sig) => setFirmaProp("firma", sig)} />
-          </Field>
-          {form.firmaPropietarioPredio.firma && (
-            <View style={styles.sigConfirm}>
-              <Feather name="check-circle" size={13} color="#2E7D32" />
-              <Text style={[styles.sigConfirmText, { color: "#2E7D32" }]}>Firma capturada</Text>
+          <Pressable
+            style={({ pressed }) => [styles.vistaPreviaBtn, pressed && { opacity: 0.8 }]}
+            onPress={abrirVistaPrevia}
+            accessibilityRole="button"
+          >
+            <Feather name="eye" size={18} color={T.primary} />
+            <Text style={styles.vistaPreviaTxt}>Ver vista previa del acta</Text>
+          </Pressable>
+
+          {form.revisionPropietario || form.firmaPropietarioPredio.firma ? (
+            <>
+              {form.revisionPropietario && (
+                <View style={styles.sigConfirm}>
+                  <Feather name="check-square" size={13} color="#2E7D32" />
+                  <Text style={[styles.sigConfirmText, { color: "#2E7D32" }]}>Check del Propietario: revisó el acta</Text>
+                </View>
+              )}
+              <Field label="Firma">
+                <SignaturePad value={form.firmaPropietarioPredio.firma} nombre={form.firmaPropietarioPredio.nombre} onSignatureChange={(sig) => setFirmaProp("firma", sig)} />
+              </Field>
+              {form.firmaPropietarioPredio.firma && (
+                <View style={styles.sigConfirm}>
+                  <Feather name="check-circle" size={13} color="#2E7D32" />
+                  <Text style={[styles.sigConfirmText, { color: "#2E7D32" }]}>Firma capturada</Text>
+                </View>
+              )}
+            </>
+          ) : (
+            <View style={styles.firmaBloqueada}>
+              <Feather name="lock" size={16} color={T.text} />
+              <Text style={styles.firmaBloqueadaTxt}>
+                Antes de firmar, el propietario revisa la vista previa del acta y se marca el Check del Propietario.
+              </Text>
             </View>
           )}
         </FirmaSection>
-
-        {/* 14. FIRMA — CONCESIONARIO */}
-        <FirmaSection icon="award" title="Representante Delegado Sencia S.A.S." signed={!!form.firmaConcesionario.firma}>
-          <InfoBox text="Datos y firma del representante delegado del concesionario." />
-          <View style={styles.row}>
-            <View style={styles.rowHalf}>
-              <Field label="Nombre completo">
-                <Input style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
-                  value={form.firmaConcesionario.nombre} onChangeText={(v) => setFirma("firmaConcesionario", "nombre", v)} />
-              </Field>
-            </View>
-            <View style={styles.rowHalf}>
-              <Field label="Cédula">
-                <Input style={styles.input} placeholder="Ej. 12345678" placeholderTextColor={C.textSecondary}
-                  value={form.firmaConcesionario.cedula}
-                  onChangeText={(v) => setFirma("firmaConcesionario", "cedula", v.replace(/\D/g, ""))} keyboardType="numeric" />
-              </Field>
-            </View>
-          </View>
-          <Field label="Cargo">
-            <Input style={styles.input} placeholder="Ej. Ingeniero Residente" placeholderTextColor={C.textSecondary}
-              value={form.firmaConcesionario.cargo} onChangeText={(v) => setFirma("firmaConcesionario", "cargo", v)} />
-          </Field>
-          <Field label="Firma">
-            <SignaturePad value={form.firmaConcesionario.firma} nombre={form.firmaConcesionario.nombre} onSignatureChange={(sig) => setFirma("firmaConcesionario", "firma", sig)} />
-          </Field>
-          {form.firmaConcesionario.firma && (
-            <View style={styles.sigConfirm}>
-              <Feather name="check-circle" size={13} color="#2E7D32" />
-              <Text style={[styles.sigConfirmText, { color: "#2E7D32" }]}>Firma capturada</Text>
-            </View>
-          )}
-        </FirmaSection>
-
-        {/* 15. FIRMA — PROFESIONAL TÉCNICO */}
-        <FirmaSection icon="tool" title="Profesional Técnico" signed={!!form.firmaProfesional.firma}>
-          <InfoBox text="Datos y firma del profesional técnico que diligencia el acta." />
-          <View style={styles.row}>
-            <View style={styles.rowHalf}>
-              <Field label="Nombre completo">
-                <Input style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
-                  value={form.firmaProfesional.nombre} onChangeText={(v) => setFirma("firmaProfesional", "nombre", v)} />
-              </Field>
-            </View>
-            <View style={styles.rowHalf}>
-              <Field label="Cédula">
-                <Input style={styles.input} placeholder="Ej. 12345678" placeholderTextColor={C.textSecondary}
-                  value={form.firmaProfesional.cedula}
-                  onChangeText={(v) => setFirma("firmaProfesional", "cedula", v.replace(/\D/g, ""))} keyboardType="numeric" />
-              </Field>
-            </View>
-          </View>
-          <Field label="Cargo">
-            <Input style={styles.input} placeholder="Ej. Ingeniero Civil" placeholderTextColor={C.textSecondary}
-              value={form.firmaProfesional.cargo} onChangeText={(v) => setFirma("firmaProfesional", "cargo", v)} />
-          </Field>
-          <Field label="Firma">
-            <SignaturePad value={form.firmaProfesional.firma} nombre={form.firmaProfesional.nombre} onSignatureChange={(sig) => setFirma("firmaProfesional", "firma", sig)} />
-          </Field>
-          {form.firmaProfesional.firma && (
-            <View style={styles.sigConfirm}>
-              <Feather name="check-circle" size={13} color="#2E7D32" />
-              <Text style={[styles.sigConfirmText, { color: "#2E7D32" }]}>Firma capturada</Text>
-            </View>
-          )}
-        </FirmaSection>
-
-        {/* RESUMEN */}
-        <View style={styles.summary}>
-          <Text style={styles.summaryTitle}>Resumen del Registro</Text>
-          <SummaryItem icon="file-text"   label="Tipo acta"       value={form.tipoActa ? form.tipoActa.charAt(0).toUpperCase() + form.tipoActa.slice(1) : "—"} filled={!!form.tipoActa} />
-          <SummaryItem icon="user"        label="Nombre"          value={(form.nombre ?? "").trim() || "—"}  filled={!!(form.nombre ?? "").trim()} />
-          <SummaryItem icon="credit-card" label="Cédula"          value={(form.cedula ?? "").trim() || "—"}  filled={!!(form.cedula ?? "").trim()} />
-          <SummaryItem icon="map-pin"     label="Dirección"       value={direccionFinal() || "—"}             filled={!!direccionFinal()} />
-          <SummaryItem icon="briefcase"   label="Inter. nombre"   value={(form.interNombre ?? "").trim() || "—"} filled={!!(form.interNombre ?? "").trim()} />
-          <SummaryItem icon="mail"        label="Inter. correo"   value={(form.interCorreo ?? "").trim() || "—"} filled={!!(form.interCorreo ?? "").trim()} />
-          <SummaryItem icon="home"        label="Pisos"           value={form.numeroPisos ? `${form.numeroPisos} pisos — estrato ${form.estrato || "?"}` : "—"} filled={!!form.numeroPisos} />
-          <SummaryItem icon="map-pin"     label="Ubicación"       value={form.latitud !== null ? "Capturada" : "Sin capturar"} filled={form.latitud !== null} />
-          <SummaryItem icon="camera"      label="Fotos generales" value={`${form.fotos.length} adjuntas`}        filled={form.fotos.length > 0} />
-          <SummaryItem icon="image"       label="Fotos fachada"   value={`${form.fotosFachada.length} adjuntas`} filled={form.fotosFachada.length > 0} />
-          <SummaryItem icon="video"       label="Videos"          value={`${form.videos.length} adjuntos`}       filled={form.videos.length > 0} />
-          <SummaryItem icon="home"        label="Firma propiet."  value={form.firmaPropietarioPredio.firma ? "Capturada" : "Sin capturar"} filled={!!form.firmaPropietarioPredio.firma} />
-          <SummaryItem icon="award"       label="Conc. firma"     value={form.firmaConcesionario.firma ? "Capturada" : "Sin capturar"} filled={!!form.firmaConcesionario.firma} />
-          <SummaryItem icon="tool"        label="Prof. firma"     value={form.firmaProfesional.firma ? "Capturada" : "Sin capturar"} filled={!!form.firmaProfesional.firma} />
-          <View style={styles.uploadNote}>
-            <Feather name="upload-cloud" size={12} color={C.textSecondary} />
-            <Text style={styles.uploadNoteText}>Los archivos se depositarán en el servidor FTP en /uploads/[ID del registro]</Text>
-          </View>
-        </View>
 
         {Object.keys(errors).length > 0 && (
           <View style={styles.errorSummary}>
@@ -1897,6 +1953,13 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
         onGuardarNuevaVersion={guardarVersionEncabezado}
       />
 
+      <VistaPreviaActa
+        visible={vistaPreviaVisible}
+        datosActa={datosVistaPrevia}
+        yaRevisado={!!form.revisionPropietario}
+        onCerrar={() => setVistaPreviaVisible(false)}
+        onRevisado={() => set("revisionPropietario", { fecha: new Date().toISOString() })}
+      />
       <GuardarBorradorModal
   visible={modalBorradorVisible}
   nombreSugerido={form.direccion || form.nombre || ''}
@@ -2126,6 +2189,15 @@ const styles = StyleSheet.create({
   summaryLabel:          { fontSize: 13, fontFamily: "Inter_600SemiBold", color: T.textSecondary, width: 110 },
   summaryValue:          { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: C.textSecondary },
   summaryValueFilled:    { color: C.text, fontFamily: "Inter_500Medium" },
+  resumenObs:    { gap: 4, paddingTop: 2 },
+  resumenObsTxt: { fontSize: 13, fontFamily: "Inter_400Regular", color: T.text, lineHeight: 18 },
+  vistaPreviaBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    borderWidth: 1.5, borderColor: T.primary, borderRadius: 12, height: 50, backgroundColor: T.white,
+  },
+  vistaPreviaTxt: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: T.primary },
+  firmaBloqueada: { flexDirection: "row", gap: 10, alignItems: "flex-start", backgroundColor: T.dia, borderRadius: 12, padding: 12 },
+  firmaBloqueadaTxt: { flex: 1, fontSize: 13.5, fontFamily: "Inter_500Medium", color: T.text, lineHeight: 19 },
   uploadNote: { flexDirection: "row", alignItems: "flex-start", gap: 7,
     backgroundColor: T.surface, borderRadius: 12, padding: 12, marginTop: 4 },
   uploadNoteText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: T.textSecondary, lineHeight: 18 },

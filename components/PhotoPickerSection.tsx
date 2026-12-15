@@ -17,6 +17,9 @@
   import { Feather } from "@expo/vector-icons";
   import Colors from "@/constants/colors";
   import WatermarkProcessor from "./WatermarkProcessor";
+  import CamaraConMarca from "./CamaraConMarca";
+  import FotoVisor from "./FotoVisor";
+  import { MarcaGeo, marcaDesdeExif } from "@/lib/geoMarca";
 
 
   // ✅ FIX 1: Eliminado expo-media-library por completo.
@@ -53,8 +56,6 @@
     showDescription = false,
     maxPhotos,
   }: Props) {
-    const [cameraPermission, requestCameraPermission] =
-      ImagePicker.useCameraPermissions();
     // const [mediaPermission, requestMediaPermission] =
     //   ImagePicker.useMediaLibraryPermissions();
 
@@ -66,14 +67,18 @@
 
 
   // Al inicio del componente, agrega:
-  const [pendingUris, setPendingUris] = React.useState<string[]>([]);
-  const LOGO = require("../media/logo.png"); // logo de Consorcio C.C.A. (marca de agua)
+  // Fotos esperando la marca de agua, con lo que se quema en cada una.
+  const [pendientes, setPendientes] = React.useState<{ uri: string; marca: MarcaGeo }[]>([]);
+  const [camaraVisible, setCamaraVisible] = React.useState(false);
+  // Cupo fijo al abrir la cámara (la cámara cuenta sus propias fotos).
+  const [cupoCamara, setCupoCamara] = React.useState<number | undefined>(undefined);
+  const [visorIndice, setVisorIndice] = React.useState<number | null>(null);
   const photosRef = React.useRef(photos);
   React.useEffect(() => { photosRef.current = photos; }, [photos]);
 
   // Reemplaza copiarAlCache por este helper que encola el URI:
-  const procesarFoto = (uri: string) => {
-    setPendingUris((prev) => [...prev, uri]);
+  const procesarFoto = (uri: string, marca: MarcaGeo = marcaDesdeExif(null)) => {
+    setPendientes((prev) => [...prev, { uri, marca }]);
   };
 
   // Callback cuando WatermarkProcessor termina:
@@ -83,7 +88,7 @@
     }
     // ✅ Usa el ref para leer el valor más reciente sin cambiar el tipo del prop
     onPhotosChange([...photosRef.current, { uri: processedUri, descripcion: "" }]);
-    setPendingUris((prev) => prev.filter((u) => u !== originalUri));
+    setPendientes((prev) => prev.filter((p) => p.uri !== originalUri));
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
@@ -123,13 +128,14 @@
         allowsMultipleSelection: true,
         selectionLimit: hasLimit ? maxPhotos! - currentCount : undefined,
         quality: 0.7,
+        exif: true, // GPS y fecha de la foto original, para la marca de agua
       });
 
       if (!result.canceled) {
     const cacheUris = await Promise.all(
       result.assets.map((a) => copiarAlCache(a.uri))
     );
-    cacheUris.forEach((uri) => procesarFoto(uri)); // ← encola en WatermarkProcessor
+    cacheUris.forEach((uri, i) => procesarFoto(uri, marcaDesdeExif(result.assets[i].exif))); // ← encola en WatermarkProcessor
     // ⚠️ NO llames onPhotosChange aquí — lo hace onWatermarkDone
   }
     };
@@ -173,24 +179,10 @@
         return;
       }
 
-      if (!cameraPermission?.granted) {
-        const r = await requestCameraPermission();
-        if (!r.granted) {
-          Alert.alert("Permiso requerido", "Se necesita acceso a la cámara.");
-          return;
-        }
-      }
-
-      const result = await ImagePicker.launchCameraAsync({
-        quality: 0.7,
-        allowsEditing: false,
-      });
-
-      if (!result.canceled) {
-    const uri = await copiarAlCache(result.assets[0].uri);
-    procesarFoto(uri); // ← encola
-    // ⚠️ NO llames onPhotosChange aquí
-      }
+      // Cámara del app (no la del sistema): muestra la marca de agua en vivo
+      // y toma el rumbo/GPS en el instante del disparo.
+      setCupoCamara(hasLimit ? Math.max(maxPhotos! - currentCount - pendientes.length, 0) : undefined);
+      setCamaraVisible(true);
     };
 
     const showOptions = () => {
@@ -242,11 +234,17 @@
             {photos.map((foto, index) => (
               <View key={index} style={styles.photoRow}>
                 <View style={styles.thumbWrapper}>
-                  <Image
-                    source={{ uri: foto.uri }}
-                    style={styles.thumb}
-                    resizeMode="cover"
-                  />
+                  <Pressable onPress={() => setVisorIndice(index)} accessibilityRole="button"
+                    accessibilityLabel={`Ver foto ${index + 1}`}>
+                    <Image
+                      source={{ uri: foto.uri }}
+                      style={styles.thumb}
+                      resizeMode="cover"
+                    />
+                    <View style={styles.ojo}>
+                      <Feather name="eye" size={12} color="#fff" />
+                    </View>
+                  </Pressable>
                   <Pressable
                     style={styles.removeBtn}
                     onPress={() => removePhoto(index)}
@@ -281,11 +279,17 @@
           <View style={styles.grid}>
             {photos.map((foto, index) => (
               <View key={index} style={styles.gridPhotoWrapper}>
-                <Image
-                  source={{ uri: foto.uri }}
-                  style={styles.gridPhoto}
-                  resizeMode="cover"
-                />
+                <Pressable onPress={() => setVisorIndice(index)} accessibilityRole="button"
+                  accessibilityLabel={`Ver foto ${index + 1}`}>
+                  <Image
+                    source={{ uri: foto.uri }}
+                    style={styles.gridPhoto}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.ojo}>
+                    <Feather name="eye" size={13} color="#fff" />
+                  </View>
+                </Pressable>
                 <Pressable
                   style={styles.gridRemoveBtn}
                   onPress={() => removePhoto(index)}
@@ -327,14 +331,33 @@
 
 
         {/* Procesador invisible — uno por cada foto pendiente */}
-  {pendingUris.map((uri) => (
+  {pendientes.map(({ uri, marca }) => (
     <WatermarkProcessor
       key={uri}
       photoUri={uri}
-      logoUri={LOGO}
+      marca={marca}
       onCapture={(processed) => onWatermarkDone(processed, uri)}
     />
   ))}
+
+        {pendientes.length > 0 && (
+          <Text style={styles.procesando}>
+            Aplicando marca de agua a {pendientes.length} foto{pendientes.length === 1 ? "" : "s"}…
+          </Text>
+        )}
+
+        <CamaraConMarca
+          visible={camaraVisible}
+          restantes={cupoCamara}
+          onFoto={(uri, marca) => procesarFoto(uri, marca)}
+          onCerrar={() => setCamaraVisible(false)}
+        />
+
+        <FotoVisor
+          fotos={photos}
+          indice={visorIndice}
+          onCerrar={() => setVisorIndice(null)}
+        />
       </View>
     );
   }
@@ -344,6 +367,11 @@
   const TILE_SIZE = 104;
 
   const styles = StyleSheet.create({
+    ojo: {
+      position: "absolute", left: 4, bottom: 4,
+      backgroundColor: "rgba(22,22,22,0.7)", borderRadius: 999, padding: 4,
+    },
+    procesando: { fontSize: 12, color: C.textSecondary, marginTop: 8, textAlign: "center" },
     container: { gap: 12 },
 
     photoRow: {

@@ -36,6 +36,11 @@ const initialFormData = {
 planTopografico: false,
 observacionesProfesional: "",  // ← agrégala de vuelta
   fotos: [], fotosFachada: [], videos: [], documentosAdicionales: [],
+  // Equipo en sitio (dic 2026): PowerChina de una cuadrilla + acompañantes
+  // opcionales. Va en observaciones del acta, no en los recuadros de firma.
+  personalSitio: null,          // ver PERSONAL_SITIO_VACIO en components/PersonalSitioSection
+  // El propietario revisó la vista previa del acta antes de firmar.
+  revisionPropietario: null,    // { fecha: ISO } | null
 };
 
 export const useFormStore = create(

@@ -40,3 +40,8 @@ export function validarSubidaBackend(
   carpeta: string,
   token?: string | null,
 ): Promise<ValidarSubidaResultado>;
+
+/** Firmas del personal en sitio, con la descripción que sale en el registro fotográfico. */
+export function firmasPersonalSitio(
+  personalSitio: any,
+): Array<{ clave: string; raw: string; desc: string }>;

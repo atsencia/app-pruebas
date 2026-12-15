@@ -269,6 +269,26 @@ async function construirListaMultimedia(formulario) {
     });
   }
 
+  // ── Firmas del personal en sitio → evidencia fotográfica ─────────
+  // Van al final del registro fotográfico (categoría fotos, tipo
+  // 'firma_sitio') con la persona en la descripción. En el datos.json,
+  // formulario.personalSitio guarda solo el nombre del archivo.
+  for (const f of firmasPersonalSitio(extra.personalSitio)) {
+    const ext = f.raw.startsWith('data:image/jpeg') ? 'jpg'
+      : (esURLRemota(f.raw) || f.raw.startsWith('file://')) ? extDeURI(f.raw, 'png') : 'png';
+    const nombreArchivo = `firma_sitio_${f.clave}.${ext}`;
+    const uriLocal = await firmaAUriLocal(f.raw, nombreArchivo);
+    if (!uriLocal) continue;
+    lista.push({
+      uriLocal,
+      nombreRemoto: nombreArchivo,
+      categoria: 'fotos',
+      tipo: 'firma_sitio',
+      descripcion: f.desc,
+      esTemporal: true,
+    });
+  }
+
   // ── Videos ────────────────────────────────────────
   const videos = formulario.videos || [];
   for (let i = 0; i < videos.length; i++) {
@@ -332,6 +352,50 @@ async function construirListaMultimedia(formulario) {
 }
 
 // ==================== JSON FINAL ====================
+// Personal en sitio (equipo PowerChina + acompañantes): una entrada por
+// firma, con la descripción que sale en el registro fotográfico.
+const ROLES_SITIO = [
+  { clave: 'tecnico',       rol: 'Profesional técnico', equipo: true },
+  { clave: 'social',        rol: 'Gestor social',       equipo: true },
+  { clave: 'sencia',        rol: 'Acompañante de Sencia' },
+  { clave: 'interventoria', rol: 'Acompañante de Interventoría' },
+];
+
+export function firmasPersonalSitio(ps) {
+  if (!ps) return [];
+  const cuadrilla = String(ps.cuadrilla ?? '').trim();
+  return ROLES_SITIO.flatMap(({ clave, rol, equipo }) => {
+    const p = ps[clave];
+    if (!p?.firma || typeof p.firma !== 'string') return [];
+    if (!equipo && !p.activo) return [];
+    const quien = equipo ? `${rol} (PowerChina${cuadrilla ? `, ${cuadrilla}` : ''})` : rol;
+    const datos = [String(p.nombre ?? '').trim() || 'Sin nombre', p.cedula ? `C.C. ${p.cedula}` : '', String(p.cargo ?? '').trim()]
+      .filter(Boolean).join(', ');
+    const origen = p.precargada ? `Firma precargada de ${cuadrilla || 'la cuadrilla'}` : 'Firmó en sitio';
+    return [{ clave, raw: p.firma, desc: `Firma — ${quien}: ${datos}. ${origen}` }];
+  });
+}
+
+/** personalSitio para el datos.json: la firma es el nombre del archivo subido. */
+function personalSitioParaJSON(ps, listaMultimedia) {
+  if (!ps) return null;
+  const archivo = (clave) =>
+    listaMultimedia.find(a => a.nombreRemoto.startsWith(`firma_sitio_${clave}.`))?.nombreRemoto ?? null;
+  const out = { cuadrillaId: ps.cuadrillaId ?? null, cuadrilla: ps.cuadrilla ?? '' };
+  for (const { clave, equipo } of ROLES_SITIO) {
+    const p = ps[clave] ?? {};
+    out[clave] = {
+      ...(equipo ? {} : { activo: !!p.activo }),
+      nombre: String(p.nombre ?? '').trim(),
+      cedula: String(p.cedula ?? '').trim(),
+      cargo:  String(p.cargo ?? '').trim(),
+      firma:  archivo(clave),
+      precargada: !!(p.precargada && archivo(clave)),
+    };
+  }
+  return out;
+}
+
 // IMPORTANTE: Las firmas se guardan como NOMBRE DE ARCHIVO, no como base64.
 // El viewer las resolverá a URLs usando el endpoint /media/:archivo
 function construirDatosJSON(id, formulario, listaMultimedia) {
@@ -348,7 +412,7 @@ function construirDatosJSON(id, formulario, listaMultimedia) {
   const agruparMediaPorCategoria = (cat) =>
     listaMultimedia
       .filter(a => a.categoria === cat)
-      .map(a => ({ archivo: a.nombreRemoto, descripcion: a.descripcion }));
+      .map(a => ({ archivo: a.nombreRemoto, descripcion: a.descripcion, ...(a.tipo && { tipo: a.tipo }) }));
 
   return {
     id,
@@ -374,8 +438,9 @@ function construirDatosJSON(id, formulario, listaMultimedia) {
         ...(extra.firmaPropietarioPredio ?? {}),
         firma: firmaPropNombre,
       },
+      personalSitio: personalSitioParaJSON(extra.personalSitio, listaMultimedia),
 
-      fotosCount:        listaMultimedia.filter(a => a.categoria === 'fotos').length,
+      fotosCount:        listaMultimedia.filter(a => a.categoria === 'fotos' && !a.tipo).length,
       fotosFachadaCount: listaMultimedia.filter(a => a.categoria === 'fotosFachada').length,
       videosCount:       listaMultimedia.filter(a => a.categoria === 'videos').length,
       documentosCount:   listaMultimedia.filter(a => a.categoria === 'documentos').length,

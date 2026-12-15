@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Image, Text, StyleSheet } from "react-native";
+import { View, Image, StyleSheet } from "react-native";
 import ViewShot from "react-native-view-shot";
+import MarcaAgua from "./MarcaAgua";
+import { MarcaGeo } from "@/lib/geoMarca";
 
 interface Props {
   photoUri: string;
-  logoUri?: number; // require('../media/logo.png') — logo de Consorcio C.C.A.
+  // Dónde/cuándo/hacia dónde se tomó (de la cámara o del EXIF de la galería).
+  marca: MarcaGeo;
   onCapture: (uri: string) => void;
 }
-
-const LOGO_ALTO = 88;
 
 // El lienzo toma la proporción real de la foto (vertical u horizontal) con su
 // lado largo en LADO_LARGO px. Así la foto no se recorta y la marca queda
@@ -25,14 +26,7 @@ const calcularTamano = (w: number, h: number) => {
   return { ancho: Math.round(w * escala), alto: Math.round(h * escala) };
 };
 
-// dd/mm/aaaa  hh:mm:ss (24 h). A mano en vez de toLocale*String para que el
-// texto sea idéntico en cualquier dispositivo o idioma.
-const dos = (n: number) => String(n).padStart(2, "0");
-const formatearMomento = (d: Date) =>
-  `${dos(d.getDate())}/${dos(d.getMonth() + 1)}/${d.getFullYear()}  ` +
-  `${dos(d.getHours())}:${dos(d.getMinutes())}:${dos(d.getSeconds())}`;
-
-export default function WatermarkProcessor({ photoUri, logoUri, onCapture }: Props) {
+export default function WatermarkProcessor({ photoUri, marca, onCapture }: Props) {
   const shotRef = useRef<ViewShot>(null);
   const layoutDone = useRef(false);
   const imageDone  = useRef(false);
@@ -48,15 +42,6 @@ export default function WatermarkProcessor({ photoUri, logoUri, onCapture }: Pro
     );
     return () => { vivo = false; };
   }, [photoUri]);
-
-  // Momento en que la foto se carga al formulario (no cuando se tomó).
-  const fechaHora = useRef(formatearMomento(new Date())).current;
-
-  // El logo tiene fondo transparente: se dimensiona por su proporción real.
-  const logoSrc = logoUri ? Image.resolveAssetSource(logoUri) : null;
-  const logoAncho = logoSrc?.width && logoSrc?.height
-    ? Math.round(LOGO_ALTO * (logoSrc.width / logoSrc.height))
-    : LOGO_ALTO;
 
   // ✅ Captura solo cuando AMBOS están listos
   const intentarCaptura = async () => {
@@ -99,23 +84,9 @@ export default function WatermarkProcessor({ photoUri, logoUri, onCapture }: Pro
           onLoad={handleImageLoad}
         />
 
-        {/* Marca en la esquina inferior derecha: logo sobre tarjeta blanca (el
-            logo es azul/verde oscuro y no se lee sobre fotos oscuras) y la
-            fecha/hora en una píldora oscura. */}
-        <View style={styles.watermark}>
-          {logoUri && (
-            <View style={styles.logoCard}>
-              <Image
-                source={logoUri}
-                style={{ width: logoAncho, height: LOGO_ALTO }}
-                resizeMode="contain"
-              />
-            </View>
-          )}
-          <View style={styles.fechaPill}>
-            <Text style={styles.fecha}>{fechaHora}</Text>
-          </View>
-        </View>
+        {/* La escala toma el lado corto: en vertical (1080 de ancho) es 1; en
+            horizontal (1440×1080) también, y la marca no queda gigante. */}
+        <MarcaAgua marca={marca} escala={Math.min(tam.ancho, tam.alto) / 1080} />
       </View>
     </ViewShot>
   );
@@ -130,29 +101,4 @@ const styles = StyleSheet.create({
   },
   photo: { width: "100%", height: "100%" },
 
-  watermark: {
-    position: "absolute",
-    right: 32,
-    bottom: 32,
-    alignItems: "flex-end",
-    gap: 10,
-  },
-  logoCard: {
-    backgroundColor: "rgba(255,255,255,0.9)",
-    borderRadius: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  fechaPill: {
-    backgroundColor: "rgba(0,0,0,0.65)",
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-  },
-  fecha: {
-    fontSize: 30,
-    fontWeight: "600",
-    color: "#fff",
-    letterSpacing: 0.3,
-  },
 });

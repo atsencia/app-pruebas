@@ -46,6 +46,13 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Permitir usar la cámara para tomar fotos y grabar videos.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-router",
         {
           "origin": "https://replit.com/"
