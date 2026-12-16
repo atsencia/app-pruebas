@@ -912,6 +912,9 @@ export default function FormScreen() {
         id: null,
         num_acta: "VISTA PREVIA",
         tipo_acta: form.tipoActa,
+        // Las actas nuevas salen en el formato 2 (AYS-GESO-FO001); sin esto
+        // acta_data.js cae al formato 1.
+        formato_acta: 2,
         estado: "completa",
         nombre: d.nombre,
         cedula: d.cedula,

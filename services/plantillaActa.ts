@@ -7,6 +7,10 @@ import { API_BASE } from "@/constants/api";
 const DIR = `${FileSystem.documentDirectory}plantilla_acta/`;
 const HTML = `${DIR}acta.html`;
 const JS = `${DIR}acta_data.js`;
+// Imágenes locales de la plantilla (src="img/..."): se guardan junto a ella.
+// La vista previa usa documentDirectory como baseUrl, así que en el HTML
+// quedan como "plantilla_acta/img/...".
+const IMGS = ["logo-sencia.png"];
 
 async function bajar(url: string, ms = 8000): Promise<string> {
   const ctrl = new AbortController();
@@ -29,6 +33,10 @@ export async function obtenerPlantillaActa(): Promise<{ html: string; js: string
       FileSystem.writeAsStringAsync(HTML, html),
       FileSystem.writeAsStringAsync(JS, js),
     ]);
+    // Los logos no bloquean la vista previa: si fallan, sale sin ellos.
+    await FileSystem.makeDirectoryAsync(`${DIR}img/`, { intermediates: true }).catch(() => {});
+    await Promise.all(IMGS.map((n) =>
+      FileSystem.downloadAsync(`${API_BASE}/img/${n}`, `${DIR}img/${n}`).catch(() => {})));
     return { html, js, deCache: false };
   } catch {
     try {
@@ -79,7 +87,7 @@ export function armarHtmlVistaPrevia(plantilla: { html: string; js: string }, da
 </script>`;
   const js = `<script>${plantilla.js.replace(/<\/script/gi, "<\\/script")}</script>`;
 
-  let html = plantilla.html;
+  let html = plantilla.html.replace(/(src=["'])img\//g, "$1plantilla_acta/img/");
   // El shim va antes que cualquier otro script de la página.
   html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => `${m}\n${shim}`) : shim + html;
   const etiquetaJs = /<script\s+src=["'][^"']*acta_data\.js["']\s*><\/script>/i;
