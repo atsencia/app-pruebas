@@ -14,6 +14,7 @@ import {
 } from './uploadQueue';
 import { subirFormularioFTP, validarSubidaBackend, generarIDUnico } from './FtpuploadServices';
 import { borrarRespaldo, limpiarRespaldosHuerfanos } from './respaldoLocal';
+import { limpiarMediosHuerfanos } from './medios';
 
 // ── Imports opcionales (no disponibles en Expo Go / web) ─────
 let BackgroundFetch = null;
@@ -260,12 +261,12 @@ async function procesarItem(item) {
   } catch (error) {
     console.error('[QueueWorker] Error en item', item.id, ':', error.message);
 
-    const esSinConexion = error.message.toLowerCase().includes('timeout') ||
-                          error.message.toLowerCase().includes('network') ||
-                          error.message.toLowerCase().includes('conexión') ||
-                          error.message.toLowerCase().includes('socket');
+    const msg = String(error?.message ?? '').toLowerCase();
+    const esSinConexion =
+      /timeout|timed out|network|conexi|socket|econn|etimedout|reset|closed|cerr|abort|unreachable|host|dns|offline|internet|521|502|503|504/.test(msg) ||
+      !(await hayConexion());
 
-    const actualizado = await incrementarReintentos(item.id, error.message);
+    const actualizado = await incrementarReintentos(item.id, error.message, { esRed: esSinConexion });
 
     notificar({
       tipo:       'error',
@@ -346,7 +347,8 @@ async function tick() {
     for (const item of huerfanos) {
       await incrementarReintentos(
         item.id,
-        'Subida interrumpida (la app se cerró o pasó a segundo plano durante la transferencia). Reintentando...'
+        'Subida interrumpida (la app se cerró o pasó a segundo plano durante la transferencia). Reintentando...',
+        { esRed: true }
       );
       notificar({ tipo: 'huerfano_recuperado', id: item.id });
     }
@@ -364,9 +366,21 @@ async function tick() {
   const uuidsSubiendo = new Set(
     cola.filter(i => i.estado === ESTADO.SUBIENDO).map(i => i.formulario.registro_uuid)
   );
+  // Las que quedaron en ERROR se vuelven a intentar solas cada 30 min: con
+  // el respaldo local intacto no hay razón para rendirse.
+  const ahora = Date.now();
+  const errorAReintentar = cola.filter(
+    i => i.estado === ESTADO.ERROR && !_enProceso.has(i.id) && (i.proximoIntento ?? 0) <= ahora
+  );
+  for (const item of errorAReintentar) {
+    await actualizarEstado(item.id, ESTADO.PENDIENTE, { reintentos: 2 });
+  }
+  if (errorAReintentar.length) cola = await leerCola();
+
   const pendientes = cola.filter(
     i => i.estado === ESTADO.PENDIENTE && !_enProceso.has(i.id) &&
-         !uuidsSubiendo.has(i.formulario.registro_uuid)
+         !uuidsSubiendo.has(i.formulario.registro_uuid) &&
+         (i.proximoIntento ?? 0) <= ahora
   );
   if (pendientes.length === 0) return;
 
@@ -411,7 +425,7 @@ export async function iniciarWorker() {
 
   console.log('[QueueWorker] Iniciado (foreground)');
   // Carpetas de respaldo que ningún envío de la cola referencia (una vez por sesión).
-  leerCola().then(limpiarRespaldosHuerfanos).catch(() => {});
+  leerCola().then(limpiarRespaldosHuerfanos).then(limpiarMediosHuerfanos).catch(() => {});
   _timer = setInterval(tick, INTERVALO_MS);
   tick();
 }

@@ -67,7 +67,15 @@ function ItemCard({
         {item.reintentos > 0 && (
           <MetaChip icon="refresh-cw" label={`${item.reintentos} intento${item.reintentos > 1 ? 's' : ''}`} color="#DD6B20" />
         )}
+        {(item.estado === 'pendiente' || item.estado === 'error') && item.proximoIntento > Date.now() && (
+          <MetaChip icon="clock" label={`${item.fallasRed ? 'Sin señal · ' : ''}reintenta ${new Date(item.proximoIntento).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`} color="#DD6B20" />
+        )}
       </View>
+      {item.estado !== 'completado' && (
+        <Text style={{ fontSize: 12, fontFamily: 'Inter_400Regular', color: '#5E5E5E', marginTop: 6 }}>
+          Copia guardada en el celular hasta que el servidor confirme la carga.
+        </Text>
+      )}
 
       {/* Error */}
       {item.estado === 'error' && item.ultimoError && (

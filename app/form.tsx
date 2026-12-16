@@ -951,7 +951,11 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
     form.latitud !== null || form.fotosFachada.length > 0 || !!(form.acabadosPisos ?? "").trim() || !!(form.estadoFachada ?? "").trim(),
     ...(esMadre ? [] : [form.fotos.length > 0]),
     faltantesPersonalSitio(personalSitio).length === 0,
-    !!form.firmaPropietarioPredio.firma,
+    // Acta madre: el dueño firma al final por link (todo el lote); aquí
+    // basta con sus datos de contacto.
+    esMadre
+      ? !!((form.firmaPropietarioPredio.celular ?? "").trim() || (form.firmaPropietarioPredio.correo ?? "").trim())
+      : !!form.firmaPropietarioPredio.firma,
   ];
   const seccionesCompletas = progresoSecciones.filter(Boolean).length;
 
@@ -1655,12 +1659,19 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               <Text style={styles.resumenObsTxt}>{form.observacionesProfesional.trim()}</Text>
             </View>
           ) : null}
-          <SummaryItem icon="home"        label="Firma propiet."  value={form.firmaPropietarioPredio.firma ? "Capturada" : "Sin capturar"} filled={!!form.firmaPropietarioPredio.firma} />
+          {esMadre ? (
+            <SummaryItem icon="home"      label="Firma propiet."  value="Por link al final, por todo el lote" filled />
+          ) : (
+            <SummaryItem icon="home"      label="Firma propiet."  value={form.firmaPropietarioPredio.firma ? "Capturada" : "Sin capturar"} filled={!!form.firmaPropietarioPredio.firma} />
+          )}
         </View>
 
         {/* 15. FIRMA — DUEÑO DEL PREDIO (primero revisa la vista previa) */}
-        <FirmaSection icon="home" title="Firma del Dueño del Predio" signed={!!form.firmaPropietarioPredio.firma}>
-          <InfoBox text="Datos de contacto y firma manuscrita del propietario o residente del predio." />
+        <FirmaSection icon="home" title={esMadre ? "Dueño del Predio" : "Firma del Dueño del Predio"}
+          signed={esMadre ? !!((form.firmaPropietarioPredio.celular ?? "").trim() || (form.firmaPropietarioPredio.correo ?? "").trim()) : !!form.firmaPropietarioPredio.firma}>
+          <InfoBox text={esMadre
+            ? "Acta inicial del lote: el dueño NO firma aquí. Al final, Social le envía desde el panel un solo link (\"Firmas del lote\") y con esa firma quedan firmadas esta acta y todas sus zonas. Deja su celular y correo para enviárselo."
+            : "Datos de contacto y firma manuscrita del propietario o residente del predio."} />
           <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Nombre completo">
@@ -1682,7 +1693,8 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               value={form.firmaPropietarioPredio.correo} onChangeText={(v) => setFirmaProp("correo", v.trim())}
               keyboardType="email-address" autoCapitalize="none" />
           </Field>
-           
+
+          {!esMadre && (<>
           <Pressable
             style={({ pressed }) => [styles.vistaPreviaBtn, pressed && { opacity: 0.8 }]}
             onPress={abrirVistaPrevia}
@@ -1718,6 +1730,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               </Text>
             </View>
           )}
+          </>)}
         </FirmaSection>
 
         {Object.keys(errors).length > 0 && (

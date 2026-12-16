@@ -2,14 +2,24 @@
 import { useCallback } from 'react';
 import { useBorradores } from '@/store/zustand-state';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
+import { respaldarBorrador, borrarRespaldoBorrador } from '@/services/medios';
 
 export function useBorradoresActions() {
   const { guardarBorrador, eliminarBorrador, marcarEnCola, marcarSubido, borradores } = useBorradores();
   const { agregarALaCola } = useUploadQueue();
 
   // ── Guardar el form actual como borrador ─────────────────
+  // Se guarda al instante y después se copian sus fotos/videos a la carpeta
+  // propia del borrador (services/medios.js), así no dependen del formulario.
   const guardar = useCallback((nombre, formData, templateId = null, idExistente = null) => {
-    return guardarBorrador(nombre, formData, templateId, idExistente);
+    const b = guardarBorrador(nombre, formData, templateId, idExistente);
+    respaldarBorrador(b.id, formData)
+      .then((fijo) => {
+        const actual = useBorradores.getState().borradores.find((x) => x.id === b.id);
+        if (actual && actual.estado === 'borrador') guardarBorrador(actual.nombre, fijo, actual.templateId, b.id);
+      })
+      .catch((e) => console.warn('[Borradores] respaldo:', e?.message));
+    return b;
   }, [guardarBorrador]);
 
   // ── Enviar un borrador a la cola de subida ───────────────
@@ -31,7 +41,11 @@ export function useBorradoresActions() {
     marcarEnCola(borrador.id);
 
     try {
-      await agregarALaCola(formulario);
+      const item = await agregarALaCola(formulario);
+      // La cola ya tiene su propia copia (se borra al confirmar el servidor):
+      // la del borrador sobra. Si la cola no pudo copiar, usa la del borrador
+      // y esa se queda.
+      if (item?.formulario?.respaldoLocal) await borrarRespaldoBorrador(borrador.id);
 
       // Escuchar cuándo se completa es complejo desde aquí,
       // así que marcamos subido optimistamente — el worker

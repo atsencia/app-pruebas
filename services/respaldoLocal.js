@@ -21,6 +21,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Directory } from 'expo-file-system';
 import ActasStorage from '@/modules/actas-storage';
+import { esTemporalApp } from './medios';
 
 const RAIZ_PRIVADA = `${FileSystem.documentDirectory}pendientes/`;
 const CLAVE_CARPETA = 'respaldo_carpeta_uri';
@@ -232,12 +233,12 @@ export async function resguardarArchivos(formulario) {
   }
 }
 
-// Borra los originales (solo los que están en la caché de la app, que de todos
-// modos es evictable) una vez que el acta quedó encolada con su respaldo.
+// Borra los originales (solo los propios de la app: caché y medios/; nunca
+// los de un borrador, que tiene su propia carpeta) una vez que el acta quedó
+// encolada con su respaldo.
 export async function liberarOriginales(originales) {
-  const cache = FileSystem.cacheDirectory;
   for (const uri of originales || []) {
-    if (!cache || !uri.startsWith(cache)) continue;
+    if (!esTemporalApp(uri)) continue;
     try { await FileSystem.deleteAsync(uri, { idempotent: true }); } catch {}
   }
 }

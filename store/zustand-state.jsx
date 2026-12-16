@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+// Formulario en curso y borradores van en archivos: llevan firmas en base64 y
+// en AsyncStorage (tope ~6 MB en Android) no caben 20-30 actas.
+import almacenArchivo from '@/services/almacenArchivo';
 
 // ─────────────────────────────────────────────
 // FORM STORE (sin cambios)
@@ -54,7 +57,7 @@ export const useFormStore = create(
     }),
     {
       name: 'form-draft',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => almacenArchivo),
     }
   )
 );
@@ -353,7 +356,7 @@ export const useBorradores = create(
     }),
     {
       name:    'borradores-actas',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => almacenArchivo),
     }
   )
 );

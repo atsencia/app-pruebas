@@ -12,6 +12,7 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
+import { moverAMedios, esTemporalApp } from "@/services/medios";
 import * as Haptics from "expo-haptics";
 import { Feather } from "@expo/vector-icons";
 import { Video as VideoCompressor } from "react-native-compressor";
@@ -88,14 +89,20 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
           bitrate: 1_500_000, // ~1.5 Mbps
         },
       );
+      // El comprimido sale en la caché: se pasa a medios/ (Android no lo vacía).
+      const fijo = await moverAMedios(uriComprimido);
+      if (fijo !== uriOriginal && esTemporalApp(uriOriginal)) {
+        await FileSystem.deleteAsync(uriOriginal, { idempotent: true }).catch(() => {});
+      }
       const actualizados = videosRef.current.map((v) =>
-        v.uri === uriOriginal ? { ...v, uri: uriComprimido, procesando: false } : v
+        v.uri === uriOriginal ? { ...v, uri: fijo, procesando: false } : v
       );
       onVideosChange(actualizados);
     } catch (e: any) {
       console.warn("[VideoPicker] Compresión falló, se sube el original:", e?.message);
+      const fijo = await moverAMedios(uriOriginal);
       const actualizados = videosRef.current.map((v) =>
-        v.uri === uriOriginal ? { ...v, procesando: false } : v
+        v.uri === uriOriginal ? { ...v, uri: fijo, procesando: false } : v
       );
       onVideosChange(actualizados);
     }
@@ -191,6 +198,10 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
   };
 
   const removeVideo = async (index: number) => {
+    const video = videos[index];
+    if (video && !video.procesando && esTemporalApp(video.uri)) {
+      await FileSystem.deleteAsync(video.uri, { idempotent: true }).catch(() => {});
+    }
     onVideosChange(videos.filter((_, i) => i !== index));
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };

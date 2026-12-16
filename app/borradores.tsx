@@ -9,6 +9,7 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Colors from '@/constants/colors';
 import { useBorradores } from '@/store/zustand-state';
+import { borrarRespaldoBorrador } from '@/services/medios';
 import { useBorradoresActions } from '@/hooks/useBorradoresActions';
 import { useFormStore } from '@/store/zustand-state';
 
@@ -101,7 +102,7 @@ const subidos    = (borradores as any[]).filter((b: any) => b.estado === 'subido
       `¿Eliminar "${borrador.nombre}"? Esta acción no se puede deshacer.`,
       [
         { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', style: 'destructive', onPress: () => eliminarBorrador(borrador.id) },
+        { text: 'Eliminar', style: 'destructive', onPress: () => { eliminarBorrador(borrador.id); borrarRespaldoBorrador(borrador.id); } },
       ]
     );
   };

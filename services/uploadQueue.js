@@ -1,9 +1,10 @@
 // ============================================================
 // services/uploadQueue.js
-// Cola persistida en AsyncStorage. Cada ítem representa
+// Cola persistida en un archivo (services/almacenArchivo.js; antes en
+// AsyncStorage, que en Android topa en ~6 MB). Cada ítem representa
 // un formulario completo pendiente de subir al FTP.
 // ============================================================
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './almacenArchivo';
 import { generarIDUnico } from './FtpuploadServices';
 import { borrarRespaldo } from './respaldoLocal';
 
@@ -115,19 +116,38 @@ export async function actualizarEstado(id, estado, extras = {}) {
 }
 
 // ── Incrementar reintentos ────────────────────────────────────
-export async function incrementarReintentos(id, mensajeError) {
+// Con mala señal un acta puede fallar muchas veces seguidas; antes a los 3
+// intentos quedaba en ERROR y no se volvía a intentar sola. Ahora:
+//  - Fallas de red (o la app cerrada a mitad de subida) NO cuentan para el
+//    máximo: el acta sigue PENDIENTE y se reintenta con espera creciente
+//    (30 s, 1, 2, 5 y luego cada 10 min) hasta que suba.
+//  - Otras fallas: a los 3 intentos queda en ERROR, y aun así se reintenta
+//    sola cada 30 min (ver tick en queueWorker.js).
+// Los archivos de respaldo NO se borran hasta que el servidor confirma.
+const ESPERAS_RED_MS = [30_000, 60_000, 120_000, 300_000, 600_000];
+export const ESPERA_ERROR_MS = 30 * 60_000;
+
+export async function incrementarReintentos(id, mensajeError, { esRed = false } = {}) {
   const cola = await leerCola();
   const idx  = cola.findIndex((i) => i.id === id);
   if (idx === -1) return;
 
-  cola[idx].reintentos  += 1;
-  cola[idx].ultimoError  = mensajeError;
-  cola[idx].estado       = cola[idx].reintentos >= 3
-    ? ESTADO.ERROR      // máximo 3 intentos, luego se marca error definitivo
-    : ESTADO.PENDIENTE;
+  const item = cola[idx];
+  item.ultimoError = mensajeError;
+  item.ultimoIntento = new Date().toISOString();
+  if (esRed) {
+    item.fallasRed = (item.fallasRed ?? 0) + 1;
+    const espera = ESPERAS_RED_MS[Math.min(item.fallasRed - 1, ESPERAS_RED_MS.length - 1)];
+    item.proximoIntento = Date.now() + espera;
+    item.estado = ESTADO.PENDIENTE;
+  } else {
+    item.reintentos += 1;
+    item.estado = item.reintentos >= 3 ? ESTADO.ERROR : ESTADO.PENDIENTE;
+    item.proximoIntento = Date.now() + (item.estado === ESTADO.ERROR ? ESPERA_ERROR_MS : 30_000);
+  }
 
   await guardarCola(cola);
-  return cola[idx];
+  return item;
 }
 
 // ── Limpiar completados (limpieza periódica) ─────────────────
@@ -141,6 +161,8 @@ export async function limpiarCompletados() {
 export async function reintentarItem(id) {
   await actualizarEstado(id, ESTADO.PENDIENTE, {
     reintentos: 0,
+    fallasRed: 0,
+    proximoIntento: null,
     ultimoError: null,
   });
 }

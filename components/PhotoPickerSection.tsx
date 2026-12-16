@@ -19,6 +19,7 @@
   import WatermarkProcessor from "./WatermarkProcessor";
   import CamaraConMarca from "./CamaraConMarca";
   import FotoVisor from "./FotoVisor";
+  import { moverAMedios, esTemporalApp } from "@/services/medios";
   import { MarcaGeo, marcaDesdeExif } from "@/lib/geoMarca";
 
 
@@ -86,8 +87,10 @@
     if (originalUri.startsWith(FileSystem.cacheDirectory ?? "__")) {
       await FileSystem.deleteAsync(originalUri, { idempotent: true }).catch(() => {});
     }
+    // La foto con marca sale en la caché: se pasa a medios/, que Android no vacía.
+    const fija = await moverAMedios(processedUri);
     // ✅ Usa el ref para leer el valor más reciente sin cambiar el tipo del prop
-    onPhotosChange([...photosRef.current, { uri: processedUri, descripcion: "" }]);
+    onPhotosChange([...photosRef.current, { uri: fija, descripcion: "" }]);
     setPendientes((prev) => prev.filter((p) => p.uri !== originalUri));
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -102,7 +105,7 @@
     const removePhoto = async (index: number) => {
       const foto = photos[index];
       // Limpiar del cache si fue copiada ahí
-      if (foto.uri.startsWith(FileSystem.cacheDirectory ?? "__")) {
+      if (esTemporalApp(foto.uri)) {
         await FileSystem.deleteAsync(foto.uri, { idempotent: true }).catch(() => {});
       }
       onPhotosChange(photos.filter((_, i) => i !== index));
