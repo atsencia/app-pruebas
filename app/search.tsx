@@ -13,19 +13,17 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import Colors from "@/constants/colors";
+import { colors as T, INPUT_HEIGHT, MIN_TOUCH } from "@/constants/theme";
 import RegistroCard from "@/components/RegistroCard";
 import RegistroDetailSheet from "@/components/Registrodetailsheet";
 import { useAuth } from "@/contexts/AuthContext";
 import { API_BASE } from "@/constants/api";
 
-const C = Colors.light;
-
 const FILTROS = [
   { key: "todos", label: "Todos" },
   { key: "inicio", label: "Inicio" },
   { key: "seguimiento", label: "Seguimiento" },
-  { key: "fin", label: "Fin" },
+  { key: "cierre", label: "Cierre" },
 ];
 
 export type Registro = {
@@ -37,7 +35,7 @@ export type Registro = {
   carpeta: string;
   registro_uuid: string;    // ← nuevo
   prop_correo: string | null;  // ← renombrado
-  inter_correo: string | null; // ← renombrado
+  inter_correo: string | null; // actas viejas; desde dic 2026 lo maneja el panel
   estado: string;
   // Flujo de revisión del panel (recibida, devuelta_gestor, en_interventoria,
   // devuelta_interventoria, confirmada_interventoria, cerrada). Puede faltar
@@ -57,16 +55,19 @@ export default function SearchScreen() {
   const [loading, setLoading] = useState(false);
   const [resultados, setResultados] = useState<Registro[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [foco, setFoco] = useState(false);
 
   const topPadding = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
+
+  // Actas viejas guardaron "fin"; el formulario hoy manda "cierre".
+  const coincideTipo = (r: Registro) =>
+    filtro === "todos" || r.tipo_acta === filtro || (filtro === "cierre" && r.tipo_acta === "fin");
 
   const fetchRegistros = useCallback(async (q: string) => {
     setLoading(true);
     setError(null);
     try {
-console.log("USER COMPLETO:", JSON.stringify(user));      
-
-const url = `${API_BASE}/api/registros/buscar?q=${encodeURIComponent(q)}`;
+      const url = `${API_BASE}/api/registros/buscar?q=${encodeURIComponent(q)}`;
       const response = await fetch(url, {
         method: "GET",
         headers: {
@@ -74,202 +75,190 @@ const url = `${API_BASE}/api/registros/buscar?q=${encodeURIComponent(q)}`;
           "Authorization": `Bearer ${user?.token}`,
         },
       });
- 
-      if (!response.ok) throw new Error("Error al buscar registros");
-
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || "No se pudo buscar. Revisa la conexión.");
+      }
       const data = await response.json();
-      console.log("Datos recibidos del backend:", data);
-      // Ajusta según lo que devuelva el backend
       const lista = Array.isArray(data) ? data : data.registros ?? data.data ?? [];
-
-      // Filtro local por tipoActa
-      const filtrados = filtro === "todos"
-        ? lista
-        : lista.filter((r: Registro) => r.tipo_acta === filtro);
-
-      setResultados(filtrados);
+      setResultados(lista);
     } catch (e: any) {
       setError(e.message || "No se pudo conectar al servidor");
       setResultados([]);
     } finally {
       setLoading(false);
     }
-  }, [user?.token, filtro]);
-
+  }, [user?.token]);
 
   const fetchDevueltas = useCallback(async () => {
-  setLoading(true);
-  setError(null);
-  try {
-    const url = `${API_BASE}/api/registros/devueltos`;
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${user?.token}`,
-      },
-    });
-    if (!response.ok) throw new Error("Error al obtener devueltas");
-    const data = await response.json();
-    setResultados(data.data ?? []);
-  } catch (e: any) {
-    setError(e.message || "No se pudo conectar");
-    setResultados([]);
-  } finally {
-    setLoading(false);
-  }
-}, [user?.token]);
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`${API_BASE}/api/registros/devueltos`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${user?.token}`,
+        },
+      });
+      if (!response.ok) throw new Error("Error al obtener devueltas");
+      const data = await response.json();
+      setResultados(data.data ?? []);
+    } catch (e: any) {
+      setError(e.message || "No se pudo conectar");
+      setResultados([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.token]);
 
-
-  // Debounce de 2 segundos
+  // Busca 1 s después de la última tecla.
   useEffect(() => {
-
-      if (modoDevueltas) {
-    fetchDevueltas();
-    return;
-  }
-    const timer = setTimeout(() => {
-      fetchRegistros(query);
-    }, 1000);
-
+    if (modoDevueltas) {
+      fetchDevueltas();
+      return;
+    }
+    // El backend pide al menos 2 letras: con menos no se busca (antes salía error).
+    if (query.trim().length < 2) {
+      setResultados([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => fetchRegistros(query.trim()), 1000);
     return () => clearTimeout(timer);
-}, [query, filtro, fetchRegistros, modoDevueltas, fetchDevueltas]);
+  }, [query, fetchRegistros, modoDevueltas, fetchDevueltas]);
 
-  const handleEnviarLink = (registro: Registro) => {
+  const visibles = resultados.filter(coincideTipo);
+
+  const abrirDetalle = (registro: Registro) => {
     setSelected(registro);
     setSheetVisible(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
-  
+  const faltaTexto = !modoDevueltas && query.trim().length < 2;
+  const conteo = loading
+    ? "Buscando…"
+    : faltaTexto
+    ? "Escribe al menos 2 letras para buscar"
+    : error
+    ? error
+    : visibles.length === 0
+    ? "Sin resultados"
+    : visibles.length === 1
+    ? "1 registro"
+    : `${visibles.length} registros`;
+
   return (
-    <View style={[styles.root, { backgroundColor: C.background }]}>
-      {/* Top bar */}
-      <View style={[styles.topBar, { paddingTop: topPadding + 8 }]}>
+    <View style={styles.root}>
+      {/* Barra superior: misma que el formulario */}
+      <View style={[styles.topBar, { paddingTop: topPadding + 10 }]}>
         <Pressable
           onPress={() => router.push("/form")}
-          style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.7 }]}
-          hitSlop={8}
+          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.6 }]}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Volver"
         >
-          <Feather name="arrow-left" size={18} color="#fff" />
+          <Feather name="arrow-left" size={20} color={T.text} />
         </Pressable>
-        <View style={styles.topBarTitleWrap}>
-          <Text style={styles.topBarTitle}>Buscar Registros</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.topBarTitle}>Buscar registros</Text>
           <Text style={styles.topBarSub}>Actas de vecindad</Text>
         </View>
       </View>
 
-      {/* Search input */}
+      {/* Búsqueda */}
       <View style={styles.searchContainer}>
-        <View style={styles.searchWrap}>
-          <Feather name="search" size={16} color={C.textSecondary} />
+        <View style={[styles.searchWrap, foco && styles.searchWrapFoco]}>
+          <Feather name="search" size={18} color={T.textSecondary} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Nombre, documento, dirección..."
-            placeholderTextColor={C.textSecondary}
+            placeholder="Nombre, documento, dirección…"
+            placeholderTextColor={T.textSecondary}
             value={query}
             onChangeText={setQuery}
+            onFocus={() => setFoco(true)}
+            onBlur={() => setFoco(false)}
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
+            editable={!modoDevueltas}
           />
           {loading
-            ? <ActivityIndicator size="small" color={C.primary} />
+            ? <ActivityIndicator size="small" color={T.primary} />
             : query.length > 0 && (
-              <Pressable onPress={() => setQuery("")} hitSlop={8}>
-                <Feather name="x" size={15} color={C.textSecondary} />
+              <Pressable onPress={() => setQuery("")} hitSlop={10} accessibilityLabel="Borrar búsqueda">
+                <Feather name="x" size={18} color={T.textSecondary} />
               </Pressable>
-            )
-          }
+            )}
         </View>
-        {query.length > 0 && !loading && (
-          <Text style={styles.debounceHint}>Buscando en 2 segundos...</Text>
-        )}
-      </View>
 
-      {/* Filtros */}
-      <View style={styles.filtrosRow}>
+        {/* Filtros + devueltas */}
         <FlatList
           data={FILTROS}
           horizontal
           showsHorizontalScrollIndicator={false}
           keyExtractor={(item) => item.key}
-          contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
-          renderItem={({ item }) => (
+          contentContainerStyle={styles.chips}
+          renderItem={({ item }) => {
+            const sel = filtro === item.key;
+            return (
+              <Pressable
+                style={[styles.chip, sel && styles.chipSel]}
+                onPress={() => setFiltro(item.key)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: sel }}
+              >
+                <Text style={[styles.chipTxt, sel && styles.chipTxtSel]}>{item.label}</Text>
+              </Pressable>
+            );
+          }}
+          ListFooterComponent={
             <Pressable
-              style={[styles.chip, filtro === item.key && styles.chipActive]}
-              onPress={() => setFiltro(item.key)}
+              style={[styles.chip, styles.chipDevueltas, modoDevueltas && styles.chipSel]}
+              onPress={() => {
+                setModoDevueltas(!modoDevueltas);
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: modoDevueltas }}
             >
-              <Text style={[styles.chipText, filtro === item.key && styles.chipTextActive]}>
-                {item.label}
-              </Text>
+              <Feather name="alert-triangle" size={14} color={modoDevueltas ? T.white : T.alerta} />
+              <Text style={[styles.chipTxt, modoDevueltas && styles.chipTxtSel]}>Devueltas</Text>
             </Pressable>
-          )}
+          }
         />
       </View>
 
-      {/* Contador */}
-      <View style={styles.countRow}>
-        <Text style={styles.countText}>
-          {loading
-            ? "Buscando..."
-            : error
-            ? error
-            : resultados.length === 0
-            ? "Sin resultados"
-            : resultados.length === 1
-            ? "1 registro encontrado"
-            : `${resultados.length} registros encontrados`}
-        </Text>
-      </View>
+      <Text style={[styles.countText, !!error && { color: T.error }]}>{conteo}</Text>
 
-
-
-{/* Botón Actas Devueltas */}
-<View style={styles.devueltasRow}>
-  <Pressable
-    style={[styles.btnDevueltas, modoDevueltas && styles.btnDevueltasActive]}
-    onPress={() => {
-      setModoDevueltas(!modoDevueltas);
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }}
-  >
-    <Feather
-      name="rotate-ccw"
-      size={13}
-      color={modoDevueltas ? "#fff" : "#D97706"}
-    />
-    <Text style={[styles.btnDevueltasText, modoDevueltas && styles.btnDevueltasTextActive]}>
-      Actas devueltas
-    </Text>
-  </Pressable>
-</View>
-      {/* Lista */}
       <FlatList
-        data={resultados}
+        data={visibles}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
-        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         ListEmptyComponent={
           !loading ? (
             <View style={styles.empty}>
-              <Feather name="search" size={36} color={C.textSecondary} style={{ opacity: 0.3, marginBottom: 12 }} />
+              <View style={styles.emptyIcon}>
+                <Feather name={modoDevueltas ? "check" : "search"} size={24} color={T.text} />
+              </View>
               <Text style={styles.emptyText}>
-                {query ? `Sin resultados para "${query}"` : "Ingresa un término para buscar"}
+                {modoDevueltas
+                  ? "No tienes actas devueltas"
+                  : !faltaTexto ? `Sin resultados para "${query.trim()}"` : "Escribe un nombre, documento o dirección"}
               </Text>
             </View>
           ) : null
         }
         renderItem={({ item }) => (
-          <RegistroCard
-            registro={item}
-            onEnviarLink={() => handleEnviarLink(item)}
-          />
+          <RegistroCard registro={item} onEnviarLink={() => abrirDetalle(item)} />
         )}
       />
 
-      {/* Bottom sheet */}
       <RegistroDetailSheet
         visible={sheetVisible}
         registro={selected}
@@ -280,87 +269,36 @@ const url = `${API_BASE}/api/registros/buscar?q=${encodeURIComponent(q)}`;
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: T.background },
   topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#1a3a6b",
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    gap: 12,
+    flexDirection: "row", alignItems: "center", gap: 12,
+    paddingHorizontal: 16, paddingBottom: 18,
+    backgroundColor: T.background, borderBottomWidth: 1, borderBottomColor: T.border,
   },
-  backBtn: {
-    width: 36, height: 36, borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.15)",
-    justifyContent: "center", alignItems: "center",
-  },
-  topBarTitleWrap: { flex: 1 },
-  topBarTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#fff" },
-  topBarSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.65)", marginTop: 2 },
-  searchContainer: {
-    backgroundColor: "#fff",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#E5E7EB",
-  },
+  iconBtn: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: MIN_TOUCH / 2, backgroundColor: T.surface, justifyContent: "center", alignItems: "center" },
+  topBarTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: T.text, letterSpacing: -0.3 },
+  topBarSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: T.textSecondary, marginTop: 1 },
+  searchContainer: { paddingTop: 16, gap: 12, borderBottomWidth: 1, borderBottomColor: T.border, paddingBottom: 14 },
   searchWrap: {
-    flexDirection: "row", alignItems: "center", gap: 10,
-    backgroundColor: "#F3F4F6", borderRadius: 10, paddingHorizontal: 12,
+    flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16,
+    backgroundColor: T.white, borderRadius: 12, borderWidth: 1, borderColor: T.borderStrong,
+    paddingHorizontal: 14, minHeight: INPUT_HEIGHT,
   },
-  searchInput: {
-    flex: 1, fontSize: 15, fontFamily: "Inter_400Regular",
-    paddingVertical: 10, color: "#111",
-  },
-  debounceHint: {
-    fontSize: 11, fontFamily: "Inter_400Regular",
-    color: C.textSecondary, marginTop: 6, marginLeft: 4,
-  },
-  filtrosRow: {
-    backgroundColor: "#fff", paddingVertical: 10,
-    borderBottomWidth: 0.5, borderBottomColor: "#E5E7EB",
-  },
+  searchWrapFoco: { borderColor: T.bengala, borderWidth: 2, paddingHorizontal: 13 },
+  searchInput: { flex: 1, fontSize: 16, fontFamily: "Inter_400Regular", paddingVertical: 12, color: T.text },
+  chips: { gap: 8, paddingHorizontal: 16 },
   chip: {
-    borderWidth: 0.5, borderColor: "#D1D5DB", borderRadius: 20,
-    paddingHorizontal: 14, paddingVertical: 6, backgroundColor: "#fff",
+    flexDirection: "row", alignItems: "center", gap: 6,
+    borderWidth: 1, borderColor: T.borderStrong, borderRadius: 999,
+    paddingHorizontal: 16, minHeight: 40, backgroundColor: T.white,
   },
-  chipActive: { backgroundColor: "#1a3a6b", borderColor: "#1a3a6b" },
-  chipText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#6B7280" },
-  chipTextActive: { color: "#fff" },
-  countRow: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
-  countText: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#9CA3AF" },
-  listContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32 },
-  empty: { alignItems: "center", paddingVertical: 48 },
-  emptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: "#9CA3AF", textAlign: "center" },
-  devueltasRow: {
-  backgroundColor: "#fff",
-  paddingHorizontal: 16,
-  paddingVertical: 8,
-  borderBottomWidth: 0.5,
-  borderBottomColor: "#E5E7EB",
-},
-btnDevueltas: {
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 6,
-  alignSelf: "flex-start",
-  borderWidth: 1,
-  borderColor: "#D97706",
-  borderRadius: 20,
-  paddingHorizontal: 14,
-  paddingVertical: 6,
-  backgroundColor: "#FFF7ED",
-},
-btnDevueltasActive: {
-  backgroundColor: "#D97706",
-  borderColor: "#D97706",
-},
-btnDevueltasText: {
-  fontSize: 12,
-  fontFamily: "Inter_500Medium",
-  color: "#D97706",
-},
-btnDevueltasTextActive: {
-  color: "#fff",
-},
+  chipSel: { backgroundColor: T.primary, borderColor: T.primary },
+  chipDevueltas: { marginLeft: 8 },
+  chipTxt: { fontSize: 14, fontFamily: "Inter_500Medium", color: T.text },
+  chipTxtSel: { color: T.white },
+  countText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: T.textSecondary, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
+  listContent: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 32 },
+  empty: { alignItems: "center", paddingVertical: 48, gap: 12 },
+  emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: T.surface, justifyContent: "center", alignItems: "center" },
+  emptyText: { fontSize: 15, fontFamily: "Inter_500Medium", color: T.textSecondary, textAlign: "center", paddingHorizontal: 24 },
 });

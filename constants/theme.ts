@@ -12,6 +12,7 @@ export const colors = {
   dia: "#F4F386",       // Día: "pendiente"
   euforia: "#DEB5FF",   // Euforia: avisos informativos
   error: "#601200",     // Malta
+  alerta: "#E8590C",    // naranja de alerta: actas devueltas (solo iconos/bordes)
   textSecondary: "#5E5E5E",
   text: "#161616",
   background: "#F9F9F9", // Nublado

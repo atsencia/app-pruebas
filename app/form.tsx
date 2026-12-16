@@ -30,6 +30,7 @@ import { useFormStore, useBorradores  } from '../store/zustand-state';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
 import { generarIDUnico, firmasPersonalSitio } from '@/services/FtpuploadServices';
 import PersonalSitioSection, { PERSONAL_SITIO_VACIO, PersonalSitio, faltantesPersonalSitio } from '@/components/PersonalSitioSection';
+import { completarContactoCuadrilla } from '@/services/cuadrillas';
 import VistaPreviaActa from '@/components/VistaPreviaActa';
 import { precargarPlantillaActa } from '@/services/plantillaActa';
 import QueueStatusBar from '@/components/QueueStatusBar';
@@ -191,8 +192,6 @@ const USOS_ACTUALES = [
 const SIDEBAR_ITEMS: { icon: any; label: string; route: string; description: string }[] = [
   { icon: "upload-cloud", label: "Cola de subida",    route: "/queue",         description: "Ver estado de los envíos"  },
   { icon: "search",       label: "Buscar registros",  route: "/search",        description: "Consultar actas existentes"},
-  { icon: "users",        label: "Crear usuario",     route: "/createUser",    description: "Solo administradores"      },
-  { icon: "settings",     label: "Gestionar usuarios",route: "/userManagement",description: "Solo administradores"      },
 ];
 
 const SERVICIO_OPTIONS = ["Si", "No", "No Aplica"];
@@ -377,7 +376,6 @@ export default function FormScreen() {
 
   const insets           = useSafeAreaInsets();
   const { user, logout } = useAuth();
-  const isAdmin = !!user?.isAdmin;  
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
       const { guardar } = useBorradoresActions();
@@ -417,7 +415,7 @@ export default function FormScreen() {
             "No se puede editar",
             data.registro.estado_revision === "cerrada"
               ? "El acta ya está cerrada."
-              : "El acta está en revisión. Solo se puede editar si te la devuelven.",
+              : "Solo se pueden editar las actas que te devuelven.",
           );
           router.back();
           return;
@@ -867,6 +865,8 @@ export default function FormScreen() {
       ) {
         registrarZonaSubida();
       }
+      // Celular/correo que la cuadrilla no tenía: se completan allá (sin esperar).
+      completarContactoCuadrilla(user?.token, personalSitio.cuadrillaId, personalSitio);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.push({
         pathname: '/success',
@@ -1246,23 +1246,9 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           )}
         </CollapsibleSection>
 
-        {/* 2. INTERVENTORÍA */}
-        <Section icon="briefcase" title="Interventoría">
-          <InfoBox text="Datos del representante delegado. Esta información se guardará en observaciones del acta." />
-          <Field label="Nombre del delegado">
-            <Input style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
-              value={form.interNombre} onChangeText={(v) => set("interNombre", v)} />
-          </Field>
-          <Field label="Cargo">
-            <Input style={styles.input} placeholder="Ej. Ingeniero Inspector" placeholderTextColor={C.textSecondary}
-              value={form.interCargo} onChangeText={(v) => set("interCargo", v)} />
-          </Field>
-          <Field label="Correo del delegado">
-            <Input style={styles.input} placeholder="interventoria@correo.com" placeholderTextColor={C.textSecondary}
-              value={form.interCorreo} onChangeText={(v) => set("interCorreo", v.trim())}
-              keyboardType="email-address" autoCapitalize="none" />
-          </Field>
-        </Section>
+        {/* 2. INTERVENTORÍA: ya no se captura en el app (dic 2026). Los links de
+            firma van al usuario "Interventoría" del panel. Los campos inter* se
+            conservan en el form para no borrar los datos de actas viejas al editarlas. */}
 
         {/* 3. DATOS DEL PREDIO */}
           <Section icon="home" title="Datos del Predio">
@@ -1646,8 +1632,6 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <SummaryItem icon="credit-card" label="Cédula"          value={(form.cedula ?? "").trim() || "—"}  filled={!!(form.cedula ?? "").trim()} />
           <SummaryItem icon="map-pin"     label="Dirección"       value={direccionFinal() || "—"}             filled={!!direccionFinal()} />
           <SummaryItem icon="phone"       label="Teléfono"        value={(form.telefono ?? "").trim() || "—"} filled={!!(form.telefono ?? "").trim()} />
-          <SummaryItem icon="briefcase"   label="Inter. nombre"   value={(form.interNombre ?? "").trim() || "—"} filled={!!(form.interNombre ?? "").trim()} />
-          <SummaryItem icon="mail"        label="Inter. correo"   value={(form.interCorreo ?? "").trim() || "—"} filled={!!(form.interCorreo ?? "").trim()} />
           <SummaryItem icon="home"        label="Pisos"           value={form.numeroPisos ? `${form.numeroPisos} pisos — estrato ${form.estrato || "?"}` : "—"} filled={!!form.numeroPisos} />
           <SummaryItem icon="map-pin"     label="Ubicación"       value={form.latitud !== null ? `${Number(form.latitud).toFixed(5)}, ${Number(form.longitud).toFixed(5)}` : "Sin capturar"} filled={form.latitud !== null} />
           <SummaryItem icon="zap"         label="Servicios"       value={SERVICIOS.map((sv) => `${sv.label}: ${(form as any)[sv.key] || "N/A"}`).join(" · ")} filled={SERVICIOS.some((sv) => !!(form as any)[sv.key])} />
@@ -1883,9 +1867,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
 </Pressable>
 
 {/* Resto de ítems */}
-{SIDEBAR_ITEMS.filter(item =>
-  isAdmin || !(["/createUser", "/userManagement"].includes(item.route))
-).map((item) => (
+{SIDEBAR_ITEMS.map((item) => (
   <Pressable
     key={item.route}
     style={({ pressed }) => [styles.sidebarItem, pressed && { opacity: 0.7 }]}

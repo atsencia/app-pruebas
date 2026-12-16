@@ -389,6 +389,8 @@ function personalSitioParaJSON(ps, listaMultimedia) {
       nombre: String(p.nombre ?? '').trim(),
       cedula: String(p.cedula ?? '').trim(),
       cargo:  String(p.cargo ?? '').trim(),
+      celular: String(p.celular ?? '').replace(/\D/g, ''),
+      correo:  String(p.correo ?? '').trim(),
       firma:  archivo(clave),
       precargada: !!(p.precargada && archivo(clave)),
     };

@@ -46,11 +46,6 @@ const GRUPOS: { titulo: string; campos: Def[] }[] = [
     { key: 'telefono',   label: 'Teléfono',        tipo: 'phone', max: 15 },
     { key: 'propCorreo', label: 'Correo',          tipo: 'email' },
   ]},
-  { titulo: 'Interventoría', campos: [
-    { key: 'interNombre', label: 'Nombre del delegado', tipo: 'text' },
-    { key: 'interCargo',  label: 'Cargo',               tipo: 'text' },
-    { key: 'interCorreo', label: 'Correo del delegado', tipo: 'email' },
-  ]},
   { titulo: 'Predio', campos: [
     // La dirección de una zona se envía como "solo la zona" y el servidor le
     // antepone la del Acta Inicial, así que aquí no se puede versionar.

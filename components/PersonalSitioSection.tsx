@@ -18,6 +18,8 @@ export interface PersonaSitio {
   nombre: string;
   cedula: string;
   cargo:  string;
+  celular?: string;      // opcional (dic 2026): contacto, no se exige
+  correo?:  string;
   firma:  string | null;
   precargada?: boolean;  // la firma vino de la cuadrilla, no se hizo en este acta
 }
@@ -33,7 +35,7 @@ export interface PersonalSitio {
   interventoria: Acompanante;
 }
 
-const persona = (cargo = ""): PersonaSitio => ({ nombre: "", cedula: "", cargo, firma: null, precargada: false });
+const persona = (cargo = ""): PersonaSitio => ({ nombre: "", cedula: "", cargo, celular: "", correo: "", firma: null, precargada: false });
 
 export const PERSONAL_SITIO_VACIO: PersonalSitio = {
   cuadrillaId: null,
@@ -98,6 +100,16 @@ function BloquePersona({
           <Campo label="Cargo" placeholder="Cargo" value={p.cargo} onChangeText={(v) => set("cargo", v)} />
         </View>
       </View>
+      <View style={styles.fila}>
+        <View style={{ flex: 1 }}>
+          <Campo label="Celular (opcional)" placeholder={cuadrilla ? "No está en la cuadrilla: pídelo" : "Ej. 3001234567"} keyboardType="phone-pad" maxLength={15}
+            value={p.celular ?? ""} onChangeText={(v) => set("celular", v.replace(/\D/g, ""))} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Campo label="Correo (opcional)" placeholder={cuadrilla ? "No está en la cuadrilla: pídelo" : "correo@ejemplo.com"} keyboardType="email-address"
+            autoCapitalize="none" autoCorrect={false} value={p.correo ?? ""} onChangeText={(v) => set("correo", v.trim())} />
+        </View>
+      </View>
 
       <Text style={styles.label}>Firma</Text>
       {p.precargada && p.firma ? (
@@ -160,16 +172,19 @@ export default function PersonalSitioSection({ value, onChange, token }: Props) 
         tecnico: persona("Residente Civil"), social: persona("Profesional Social") });
       return;
     }
-    const desde = (x: Cuadrilla["tecnico"], cargo: string): PersonaSitio => ({
+    // Celular/correo vienen de la cuadrilla; si allá están vacíos se dejan
+    // para escribirlos aquí y al enviar el acta se completan en la cuadrilla.
+    const desde = (x: Cuadrilla["tecnico"], cargo: string, antes: PersonaSitio): PersonaSitio => ({
       nombre: x.nombre ?? "", cedula: x.cedula ?? "", cargo: x.cargo || cargo,
+      celular: x.celular || antes.celular || "", correo: x.correo || antes.correo || "",
       firma: x.firma ?? null, precargada: !!x.firma,
     });
     onChange({
       ...value,
       cuadrillaId: c.id,
       cuadrilla: c.nombre,
-      tecnico: desde(c.tecnico, "Residente Civil"),
-      social: desde(c.social, "Profesional Social"),
+      tecnico: desde(c.tecnico, "Residente Civil", value.tecnico),
+      social: desde(c.social, "Profesional Social", value.social),
     });
   };
 

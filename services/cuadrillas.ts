@@ -8,6 +8,8 @@ export interface PersonaCuadrilla {
   nombre: string;
   cedula: string;
   cargo:  string;
+  celular?: string;      // opcionales (dic 2026)
+  correo?:  string;
   firma:  string | null; // data URI (PNG/JPEG)
 }
 
@@ -47,5 +49,46 @@ export async function actualizarCuadrillas(token?: string | null): Promise<Cuadr
     return cuadrillas;
   } finally {
     clearTimeout(t);
+  }
+}
+
+/**
+ * Si la cuadrilla no tenía celular/correo y el gestor los escribió en el acta,
+ * los completa: primero en la copia del celular (sirve sin señal para la
+ * próxima acta) y luego en el servidor, que solo llena lo vacío. No lanza:
+ * si no hay red, el servidor se completa con la próxima acta.
+ */
+export async function completarContactoCuadrilla(
+  token: string | null | undefined,
+  cuadrillaId: number | null,
+  personas: { tecnico: { celular?: string; correo?: string }; social: { celular?: string; correo?: string } },
+): Promise<void> {
+  if (!cuadrillaId) return;
+  const { cuadrillas, guardadoEn } = await cuadrillasGuardadas();
+  const c = cuadrillas.find((x) => x.id === cuadrillaId);
+  if (!c) return;
+
+  const cuerpo: Record<string, { celular?: string; correo?: string }> = {};
+  for (const p of ["tecnico", "social"] as const) {
+    const nuevo = personas[p];
+    const falta: { celular?: string; correo?: string } = {};
+    if (!c[p].celular && nuevo.celular?.trim()) falta.celular = nuevo.celular.trim();
+    if (!c[p].correo && nuevo.correo?.trim()) falta.correo = nuevo.correo.trim();
+    if (Object.keys(falta).length) {
+      cuerpo[p] = falta;
+      c[p] = { ...c[p], ...falta };
+    }
+  }
+  if (!Object.keys(cuerpo).length) return;
+
+  await AsyncStorage.setItem(CLAVE, JSON.stringify({ cuadrillas, guardadoEn })).catch(() => {});
+  try {
+    await fetch(`${API_BASE}/api/cuadrillas/${cuadrillaId}/contacto`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(cuerpo),
+    });
+  } catch {
+    /* sin red: queda en la copia local */
   }
 }
