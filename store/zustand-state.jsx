@@ -27,6 +27,8 @@ const initialFormData = {
   usoGarajeComercial: "", usoGarajeResidencial: "", anchoAccesoVehicular: "",
   fisurasCerradas: false, fisurasCerradasDesc: "",
   fisurasAbiertas: false, fisurasAbiertasDesc: "",
+  // Formato AYS-GESO (dic 2026), ítems 3.2 a 3.5
+  humedadesDesc: "", marcosPuertasDesc: "", marcosVentanasDesc: "", roturasVidrioDesc: "",
   tieneZona: false, zonaDesc: "",
   acabadosPisos: "", estadoFachada: "",
   verticalidad: false, verticalidadNotas: "",

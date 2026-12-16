@@ -121,6 +121,11 @@ export interface FormData {
   fisurasAbiertasDesc: string;
   grietas:             boolean;
   grietasDesc:         string;
+  // Formato AYS-GESO (dic 2026), ítems 3.2 a 3.5. Opcionales.
+  humedadesDesc:       string;
+  marcosPuertasDesc:   string;
+  marcosVentanasDesc:  string;
+  roturasVidrioDesc:   string;
   acabadosPisos: string;
   estadoFachada: string;
   verticalidad:      boolean;
@@ -463,6 +468,10 @@ export default function FormScreen() {
         setField("fisurasAbiertasDesc", f.fisurasAbiertasDesc ?? "");
         setField("grietas",             f.grietas             ?? false);
         setField("grietasDesc",         f.grietasDesc         ?? "");
+        setField("humedadesDesc",       f.humedadesDesc       ?? "");
+        setField("marcosPuertasDesc",   f.marcosPuertasDesc   ?? "");
+        setField("marcosVentanasDesc",  f.marcosVentanasDesc  ?? "");
+        setField("roturasVidrioDesc",   f.roturasVidrioDesc   ?? "");
         setField("acabadosPisos",  f.acabadosPisos  ?? "");
         setField("estadoFachada",  f.estadoFachada  ?? "");
         setField("verticalidad",      f.verticalidad      ?? false);
@@ -779,6 +788,10 @@ export default function FormScreen() {
     fisurasAbiertasDesc: form.fisurasAbiertasDesc,
     grietas:             form.grietas,
     grietasDesc:         form.grietasDesc,
+    humedadesDesc:       (form.humedadesDesc      ?? "").trim(),
+    marcosPuertasDesc:   (form.marcosPuertasDesc  ?? "").trim(),
+    marcosVentanasDesc:  (form.marcosVentanasDesc ?? "").trim(),
+    roturasVidrioDesc:   (form.roturasVidrioDesc  ?? "").trim(),
     acabadosPisos:  form.acabadosPisos,
     estadoFachada:  form.estadoFachada,
     verticalidad:      showVerticalidad ? form.verticalidad : null,
@@ -1473,6 +1486,19 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               placeholder="Descripción de ubicación y alcance..." placeholderTextColor={C.textSecondary}
               value={form.grietasDesc} onChangeText={(v) => set("grietasDesc", v)} multiline />
           )}
+          <View style={styles.divider} />
+          {([
+            ["humedadesDesc",      "Humedades"],
+            ["marcosPuertasDesc",  "Marcos de puertas"],
+            ["marcosVentanasDesc", "Marcos de ventanas"],
+            ["roturasVidrioDesc",  "Roturas de vidrio"],
+          ] as const).map(([k, label]) => (
+            <Field key={k} label={`${label} (opcional)`}>
+              <Input style={[styles.input, styles.inputMultilineSmall, styles.inputCrece]}
+                placeholder="Estado técnico y completo, o NA si no aplica" placeholderTextColor={C.textSecondary}
+                value={(form as any)[k] ?? ""} onChangeText={(v) => set(k, v)} multiline />
+            </Field>
+          ))}
         </Section>
   )}
 
