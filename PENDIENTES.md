@@ -1,5 +1,23 @@
 # Pendientes — app-vecindad
 
+## Mini mapa en la marca de agua de las fotos (para 2026-12-17)
+
+Círculo pequeño junto a la brújula con el mapa de la cuadra (~100 m) y un
+punto rojo donde se tomó la foto, quemado en la foto igual que la marca
+actual (`components/MarcaAgua.tsx`, se compone en `WatermarkProcessor.tsx`).
+
+Decidido: **opción 1**. Al abrir la cámara (`CamaraConMarca.tsx`) se bajan y
+guardan en `documentDirectory` los tiles del punto actual (zoom ~17, 2x2 o
+3x3 tiles); si no hay señal la foto sale como hoy, sin círculo (nunca se
+bloquea la captura). La zona de obra precargada (opción 2) solo si en campo
+se queda mucho sin mapa.
+
+- [ ] Proveedor de tiles: MapTiler (plan gratis, clave a nombre de Sencia;
+      falta saber quién crea la cuenta). Mientras tanto probar con OSM, que
+      no permite uso intensivo desde apps.
+- [ ] Atribución del mapa ("© OpenStreetMap" / MapTiler) dentro del círculo.
+- [ ] Sale en la 1.0.10.
+
 ## Respaldo local de fotos/videos/PDFs (módulo nativo `actas-storage`)
 
 Estado al 2026-09-21: el módulo Kotlin compila (`:actas-storage:compileDebugKotlin`
