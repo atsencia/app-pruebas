@@ -16,6 +16,12 @@ La documentación completa del sistema (app + backend) vive en el repo
 Trabajo abierto de la app: `PENDIENTES.md`. (`replit.md` es de la plantilla
 inicial y está desactualizado.)
 
+## Pruebas
+
+- `npm test` — unitarias con jest-expo (`__tests__/`): cola de subida (reintentos, fallas de red, reemplazo de envíos), personal en sitio, medios y tarjetas de registro.
+- `npm run typecheck` y `npm run lint`.
+- CI: `.github/workflows/ci.yml` corre las tres en cada push y PR. Las e2e del flujo de revisión y firmas están en el backend.
+
 ## Arranque rápido
 
 ```bash

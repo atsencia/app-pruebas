@@ -377,7 +377,7 @@ export function firmasPersonalSitio(ps) {
 }
 
 /** personalSitio para el datos.json: la firma es el nombre del archivo subido. */
-function personalSitioParaJSON(ps, listaMultimedia) {
+export function personalSitioParaJSON(ps, listaMultimedia) {
   if (!ps) return null;
   const archivo = (clave) =>
     listaMultimedia.find(a => a.nombreRemoto.startsWith(`firma_sitio_${clave}.`))?.nombreRemoto ?? null;

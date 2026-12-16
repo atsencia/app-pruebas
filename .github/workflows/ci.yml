@@ -1,0 +1,40 @@
+name: CI
+
+# Calidad del app en cada PR y cada push:
+#   - typecheck (tsc --noEmit)
+#   - lint (expo lint; los warnings no fallan, los errores sí)
+#   - pruebas unitarias (jest-expo, carpeta __tests__)
+# El build de Android sigue en EAS; las e2e del flujo de revisión y firmas
+# corren en el backend (backend-vecindad/.github/workflows/tests.yml).
+on:
+  pull_request:
+  push:
+    branches: ['**']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Pruebas unitarias
+        run: npx jest --ci
