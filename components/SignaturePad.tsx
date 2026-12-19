@@ -35,6 +35,10 @@ export const FUENTE_FIRMA_NOMBRE = "GreatVibes_400Regular";
 
 type Modo = "dibujo" | "nombre" | "imagen";
 
+// Dic 2026: por ahora todas las firmas son con el dedo. Las que ya se hicieron
+// con el nombre se siguen mostrando y subiendo; solo se oculta el botón.
+const FIRMA_CON_NOMBRE = false;
+
 // Traduce una firma guardada al estado del pad:
 // - "M…|M…": trazos SVG → se vuelven a dibujar y se puede seguir firmando.
 // - "data:image/png…": firma con el nombre → vuelve al modo nombre.
@@ -67,6 +71,9 @@ export default function SignaturePad({ onSignatureChange, nombre = "", value }: 
     ultimoEmitido.current = firma;
     onSignatureChange(firma);
   }, [onSignatureChange]);
+  // El PanResponder se crea una sola vez: usa siempre el emitir actual.
+  const emitirRef = useRef(emitir);
+  emitirRef.current = emitir;
   useEffect(() => {
     if (value === ultimoEmitido.current) return;
     ultimoEmitido.current = value;
@@ -90,6 +97,21 @@ export default function SignaturePad({ onSignatureChange, nombre = "", value }: 
     return d;
   };
 
+  // Guarda el trazo y le pasa la firma completa al formulario. Antes se
+  // emitía en onTouchEnd, que llega ANTES de guardar el último trazo: una
+  // firma de un solo trazo nunca llegaba y a las demás les faltaba el último.
+  const terminarTrazo = () => {
+    const pathStr = pointsToPath(currentPath.current);
+    currentPath.current = [];
+    if (pathStr) {
+      allPaths.current = [...allPaths.current, pathStr];
+      setPaths([...allPaths.current]);
+    }
+    if (modoRef.current === "dibujo" && allPaths.current.length > 0) {
+      emitirRef.current(allPaths.current.join("|"));
+    }
+  };
+
   const panResponder = useRef(
     PanResponder.create({
       // Con la firma por nombre puesta no se dibuja encima (primero "Limpiar").
@@ -106,14 +128,12 @@ export default function SignaturePad({ onSignatureChange, nombre = "", value }: 
         const preview = [...allPaths.current, pathStr];
         setPaths(preview);
       },
-      onPanResponderRelease: () => {
-        const pathStr = pointsToPath(currentPath.current);
-        if (pathStr) {
-          allPaths.current = [...allPaths.current, pathStr];
-          setPaths([...allPaths.current]);
-        }
-        currentPath.current = [];
-      },
+      // Dentro de un ScrollView, sin esto un trazo vertical lo toma el scroll
+      // y el trazo se pierde.
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderRelease: () => terminarTrazo(),
+      onPanResponderTerminate: () => terminarTrazo(),
     })
   ).current;
 
@@ -172,11 +192,6 @@ export default function SignaturePad({ onSignatureChange, nombre = "", value }: 
           })
         }
         {...panResponder.panHandlers}
-        onTouchEnd={() => {
-          if (modoRef.current === "dibujo" && allPaths.current.length > 0) {
-            emitir(allPaths.current.join("|"));
-          }
-        }}
       >
         {dimensions.width > 0 && (
           <Svg
@@ -228,7 +243,8 @@ export default function SignaturePad({ onSignatureChange, nombre = "", value }: 
           </View>
         )}
       </View>
-      <View style={styles.acciones}>
+      <View style={[styles.acciones, !FIRMA_CON_NOMBRE && { justifyContent: "flex-end" }]}>
+        {FIRMA_CON_NOMBRE && (
         <Pressable
           style={({ pressed }) => [
             styles.nombreBtn,
@@ -242,6 +258,7 @@ export default function SignaturePad({ onSignatureChange, nombre = "", value }: 
           <Feather name="type" size={14} color={C.primary} />
           <Text style={styles.nombreBtnText}>Firmar con el nombre</Text>
         </Pressable>
+        )}
         <Pressable
           style={({ pressed }) => [styles.clearBtn, pressed && { opacity: 0.6 }]}
           onPress={clearSignature}

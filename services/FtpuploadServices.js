@@ -4,6 +4,7 @@ import SSHClient from '@dylankenneally/react-native-ssh-sftp';
 import { Buffer } from 'buffer';
 import { API_BASE } from '../constants/api';
 import ActasStorage from '@/modules/actas-storage';
+import { esFirmaATrazos, trazosASvg } from '@/lib/firmaSvg';
 
 // Overridable por .env.local (EXPO_PUBLIC_* — Expo las inyecta en el bundle)
 // para poder probar contra un SFTP/backend local sin tocar estos defaults.
@@ -168,11 +169,13 @@ async function firmaAUriLocal(firmaRaw, nombreArchivo) {
     return await base64AArchivoTemp(firmaRaw, nombreArchivo);
   }
 
-  // Si es string de paths SVG (del SignaturePad)
-  if (typeof firmaRaw === 'string' && firmaRaw.includes('M') && !esBase64Valido(firmaRaw) && !esURLRemota(firmaRaw)) {
-    const paths = firmaRaw.split('|');
-    const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">${paths.map(path => `<path d="${path}" stroke="#000" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
-    const uri = `${FileSystem.cacheDirectory}${nombreArchivo.replace('.png', '.svg')}`;
+  // Firma a mano del SignaturePad (paths separados por "|"). El viewBox sale
+  // de los trazos: antes era fijo de 400×200 y en la tablet (pad de >1000 px)
+  // la firma quedaba recortada o en blanco.
+  if (esFirmaATrazos(firmaRaw)) {
+    const svgContent = trazosASvg(firmaRaw);
+    if (!svgContent) return null;
+    const uri = `${FileSystem.cacheDirectory}${nombreArchivo.replace(/\.png$/, '.svg')}`;
     await FileSystem.writeAsStringAsync(uri, svgContent, { encoding: FileSystem.EncodingType.UTF8 });
     return uri;
   }
@@ -252,7 +255,7 @@ async function construirListaMultimedia(formulario) {
     } else if (esURLRemota(f.raw) || f.raw.startsWith('file://')) {
       ext = extDeURI(f.raw, 'png');
     } else {
-      const esSVG = f.raw.startsWith('<svg') || f.raw.startsWith('<?xml') || (f.raw.includes('M') && !esBase64Valido(f.raw));
+      const esSVG = f.raw.startsWith('<svg') || f.raw.startsWith('<?xml') || esFirmaATrazos(f.raw);
       ext = esSVG ? 'svg' : 'png';
     }
     const nombreArchivo = `${f.nombre}.${ext}`;
@@ -274,8 +277,11 @@ async function construirListaMultimedia(formulario) {
   // 'firma_sitio') con la persona en la descripción. En el datos.json,
   // formulario.personalSitio guarda solo el nombre del archivo.
   for (const f of firmasPersonalSitio(extra.personalSitio)) {
+    // Firma con el dedo → .svg (antes se subía con nombre .png y contenido SVG,
+    // y el panel no la mostraba).
     const ext = f.raw.startsWith('data:image/jpeg') ? 'jpg'
-      : (esURLRemota(f.raw) || f.raw.startsWith('file://')) ? extDeURI(f.raw, 'png') : 'png';
+      : (esURLRemota(f.raw) || f.raw.startsWith('file://')) ? extDeURI(f.raw, 'png')
+      : esFirmaATrazos(f.raw) ? 'svg' : 'png';
     const nombreArchivo = `firma_sitio_${f.clave}.${ext}`;
     const uriLocal = await firmaAUriLocal(f.raw, nombreArchivo);
     if (!uriLocal) continue;
