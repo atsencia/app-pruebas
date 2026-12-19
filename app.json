@@ -37,6 +37,7 @@
       "./plugins/withOsmMap",
       "./plugins/withVecindadCert",
       "./plugins/withBouncyCastleFix",
+      "./plugins/withConfigChanges",
       [
         "expo-image-picker",
         {
