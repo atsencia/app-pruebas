@@ -75,7 +75,8 @@
           "icon": "./assets/images/icon.png",
           "color": "#1E3A5F"
         }
-      ]
+      ],
+      "expo-video"
     ],
     "web": {
       "favicon": "./assets/images/favicon.png"

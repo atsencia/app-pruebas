@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.marcavideo'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.marcavideo"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Misma versión de media3 que ya trae react-native-compressor.
+  implementation "androidx.media3:media3-transformer:1.9.0"
+  implementation "androidx.media3:media3-effect:1.9.0"
+  implementation "androidx.media3:media3-common:1.9.0"
+}

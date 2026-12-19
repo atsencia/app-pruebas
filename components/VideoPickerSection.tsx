@@ -8,6 +8,7 @@ import {
   Alert,
   Platform,
   ActivityIndicator,
+  Image,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -17,6 +18,10 @@ import * as Haptics from "expo-haptics";
 import { Feather } from "@expo/vector-icons";
 import { Video as VideoCompressor } from "react-native-compressor";
 import Colors from "@/constants/colors";
+import MarcaVideo from "@/modules/marca-video";
+import MarcaVideoProcessor from "./MarcaVideoProcessor";
+import VideoPreviewModal from "./VideoPreviewModal";
+import { MarcaGeo, marcaParaVideo, marcaVideoGaleria } from "@/lib/geoMarca";
 
 const C = Colors.light;
 
@@ -40,14 +45,26 @@ export interface VideoItem {
   thumbnail: string | null;
   duration: number | null;
   filename: string;
-  // true mientras se está comprimiendo antes de subir. Si la
-  // compresión falla, se sube el archivo original sin bloquear nada.
+  // true mientras se está comprimiendo (y marcando) antes de subir. Si
+  // algo falla, se sube el archivo sin bloquear nada.
   procesando?: boolean;
 }
 
 interface Props {
   videos: VideoItem[];
   onVideosChange: (videos: VideoItem[]) => void;
+}
+
+// JPEG del primer cuadro en la caché (se puede regenerar si Android la vacía).
+async function miniaturaDe(uri: string): Promise<string | null> {
+  if (!MarcaVideo?.miniatura || !uri.startsWith("file://")) return null;
+  try {
+    const nombre = (uri.split("/").pop() ?? "video").replace(/\.[^.]+$/, "");
+    return await MarcaVideo.miniatura(uri, `${FileSystem.cacheDirectory}miniaturas/${nombre}.jpg`);
+  } catch (e: any) {
+    console.warn("[VideoPicker] Sin miniatura:", e?.message);
+    return null;
+  }
 }
 
 function formatDuration(ms: number | null): string {
@@ -68,13 +85,67 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
   const videosRef = React.useRef(videos);
   React.useEffect(() => { videosRef.current = videos; }, [videos]);
 
+  const [viendo, setViendo] = React.useState<VideoItem | null>(null);
+  const [miniaturaRota, setMiniaturaRota] = React.useState<Record<string, boolean>>({});
+
+  // Videos locales que llegaron sin miniatura (borradores viejos, o se vació
+  // la caché): se genera una vez por uri.
+  const intentadas = React.useRef(new Set<string>());
+  React.useEffect(() => {
+    videos.forEach((v) => {
+      if (v.procesando || (v.thumbnail && !miniaturaRota[v.uri]) || intentadas.current.has(v.uri)) return;
+      intentadas.current.add(v.uri);
+      miniaturaDe(v.uri).then((t) => {
+        if (!t) return;
+        setMiniaturaRota((m) => ({ ...m, [v.uri]: false }));
+        onVideosChange(videosRef.current.map((x) => (x.uri === v.uri ? { ...x, thumbnail: t } : x)));
+      });
+    });
+  }, [videos, miniaturaRota, onVideosChange]);
+
+  // Marca de agua (dic 2026): se renderiza un PNG del tamaño del video, uno a
+  // la vez, y el módulo nativo lo quema en todos los cuadros.
+  const [pedidoMarca, setPedidoMarca] = React.useState<{
+    id: number; ancho: number; alto: number; marca: MarcaGeo; listo: (png: string | null) => void;
+  } | null>(null);
+  const idMarca = React.useRef(0);
+  const colaMarca = React.useRef<Promise<unknown>>(Promise.resolve());
+  const pngDeMarca = (ancho: number, alto: number, marca: MarcaGeo) => {
+    const tarea = colaMarca.current.then(() => new Promise<string | null>((resolve) => {
+      setPedidoMarca({ id: ++idMarca.current, ancho, alto, marca, listo: (png) => { setPedidoMarca(null); resolve(png); } });
+    }));
+    colaMarca.current = tarea.catch(() => {});
+    return tarea;
+  };
+
+  // Devuelve el video con la marca quemada, o el mismo si no se pudo.
+  const marcarVideo = async (uri: string, marca: MarcaGeo): Promise<string> => {
+    if (!MarcaVideo) return uri;
+    let png: string | null = null;
+    try {
+      const d = await MarcaVideo.dimensiones(uri);
+      if (!d.ancho || !d.alto) return uri;
+      png = await pngDeMarca(d.ancho, d.alto, marca);
+      if (!png) return uri;
+      const salida = uri.replace(/(\.[^./]+)?$/, `_marca.mp4`);
+      const marcado = await MarcaVideo.quemar(uri, png, salida);
+      if (esTemporalApp(uri)) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+      return marcado;
+    } catch (e: any) {
+      console.warn("[VideoPicker] No se pudo poner la marca de agua:", e?.message);
+      return uri;
+    } finally {
+      if (png) FileSystem.deleteAsync(png, { idempotent: true }).catch(() => {});
+    }
+  };
+
   // Comprime un video recién agregado y reemplaza su uri original por
   // la versión comprimida. Un video de varios minutos sin comprimir
   // puede pesar cientos de MB a GB, lo que hace la subida por FTP
   // muchísimo más lenta y propensa a que el SO mate la app a mitad de
   // camino. Si la compresión falla (formato raro, dispositivo viejo),
   // no se bloquea nada: se sube el archivo original.
-  const comprimirYReemplazar = async (uriOriginal: string) => {
+  const comprimirYReemplazar = async (uriOriginal: string, marca: MarcaGeo) => {
     try {
       const uriComprimido = await VideoCompressor.compress(
         uriOriginal,
@@ -85,24 +156,31 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
           // calidad de cámara. maxSize 480 + techo de bitrate reducen
           // bastante el peso final, lo que achica el tiempo de subida
           // por FTP — el cuello de botella real con videos largos.
-          maxSize: 480,
+          // Lado largo 854 = 480p (antes 480 de lado largo, ~270×480): con
+          // menos resolución la marca de agua no se alcanzaba a leer.
+          maxSize: 854,
           bitrate: 1_500_000, // ~1.5 Mbps
         },
       );
       // El comprimido sale en la caché: se pasa a medios/ (Android no lo vacía).
-      const fijo = await moverAMedios(uriComprimido);
-      if (fijo !== uriOriginal && esTemporalApp(uriOriginal)) {
+      const comprimido = await moverAMedios(uriComprimido);
+      if (comprimido !== uriOriginal && esTemporalApp(uriOriginal)) {
         await FileSystem.deleteAsync(uriOriginal, { idempotent: true }).catch(() => {});
       }
+      const fijo = await marcarVideo(comprimido, marca);
+      const thumbnail = await miniaturaDe(fijo);
+      intentadas.current.add(fijo);
       const actualizados = videosRef.current.map((v) =>
-        v.uri === uriOriginal ? { ...v, uri: fijo, procesando: false } : v
+        v.uri === uriOriginal ? { ...v, uri: fijo, thumbnail, procesando: false } : v
       );
       onVideosChange(actualizados);
     } catch (e: any) {
       console.warn("[VideoPicker] Compresión falló, se sube el original:", e?.message);
-      const fijo = await moverAMedios(uriOriginal);
+      const fijo = await marcarVideo(await moverAMedios(uriOriginal), marca);
+      const thumbnail = await miniaturaDe(fijo);
+      intentadas.current.add(fijo);
       const actualizados = videosRef.current.map((v) =>
-        v.uri === uriOriginal ? { ...v, uri: fijo, procesando: false } : v
+        v.uri === uriOriginal ? { ...v, uri: fijo, thumbnail, procesando: false } : v
       );
       onVideosChange(actualizados);
     }
@@ -134,7 +212,7 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
 
       onVideosChange([...videos, ...nuevos]);
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      nuevos.forEach((v) => comprimirYReemplazar(v.uri));
+      nuevos.forEach((v) => comprimirYReemplazar(v.uri, marcaVideoGaleria()));
     }
   };
 
@@ -166,7 +244,8 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
 
       onVideosChange([...videos, nuevo]);
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      comprimirYReemplazar(nuevo.uri);
+      // Dónde y cuándo se grabó: posición actual y hora de inicio.
+      comprimirYReemplazar(nuevo.uri, await marcaParaVideo(asset.duration ?? null));
     }
   };
 
@@ -194,7 +273,7 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
 
     onVideosChange([...videos, ...nuevos]);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    nuevos.forEach((v) => comprimirYReemplazar(v.uri));
+    nuevos.forEach((v) => comprimirYReemplazar(v.uri, marcaVideoGaleria()));
   };
 
   const removeVideo = async (index: number) => {
@@ -221,18 +300,47 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
 
   return (
     <View style={styles.container}>
+      {pedidoMarca && (
+        <MarcaVideoProcessor
+          key={pedidoMarca.id}
+          ancho={pedidoMarca.ancho}
+          alto={pedidoMarca.alto}
+          marca={pedidoMarca.marca}
+          onCapture={pedidoMarca.listo}
+        />
+      )}
       {videos.length > 0 ? (
         <View style={styles.videoList}>
           {videos.map((video, index) => (
             <View key={index} style={styles.videoCard}>
-              <View style={styles.videoPreview}>
-                <View style={styles.videoIconBg}>
-                  <Feather name="film" size={24} color={C.primary} />
-                </View>
-                <View style={styles.playBadge}>
-                  <Feather name="play" size={10} color="#fff" />
-                </View>
-              </View>
+              <Pressable
+                style={({ pressed }) => [styles.videoPreview, pressed && { opacity: 0.7 }]}
+                onPress={() => setViendo(video)}
+                disabled={video.procesando}
+                accessibilityRole="button"
+                accessibilityLabel={`Ver video ${index + 1}`}
+              >
+                {video.thumbnail && !miniaturaRota[video.uri] ? (
+                  <Image
+                    source={{ uri: video.thumbnail }}
+                    style={StyleSheet.absoluteFill}
+                    resizeMode="cover"
+                    onError={() => {
+                      intentadas.current.delete(video.uri);
+                      setMiniaturaRota((m) => ({ ...m, [video.uri]: true }));
+                    }}
+                  />
+                ) : (
+                  <View style={styles.videoIconBg}>
+                    <Feather name="film" size={24} color={C.primary} />
+                  </View>
+                )}
+                {!video.procesando && (
+                  <View style={styles.playCentro}>
+                    <Feather name="play" size={18} color="#fff" />
+                  </View>
+                )}
+              </Pressable>
 
               <View style={styles.videoInfo}>
                 <Text style={styles.videoFilename} numberOfLines={1}>
@@ -250,7 +358,7 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
                   {video.procesando ? (
                     <>
                       <ActivityIndicator size="small" color={C.primary} />
-                      <Text style={styles.videoStatusText}>Comprimiendo...</Text>
+                      <Text style={styles.videoStatusText}>Comprimiendo y marcando...</Text>
                     </>
                   ) : (
                     <>
@@ -314,6 +422,12 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
         </Pressable>
       )}
 
+      <VideoPreviewModal
+        uri={viendo?.uri ?? null}
+        titulo={viendo?.filename}
+        onClose={() => setViendo(null)}
+      />
+
       <Text style={styles.footerText}>
         {videos.length} video{videos.length !== 1 ? "s" : ""} agregados
       </Text>
@@ -336,8 +450,9 @@ const styles = StyleSheet.create({
     borderColor: "#EBEBEB",
   },
   videoPreview: {
-    width: 56,
-    height: 56,
+    width: 88,
+    height: 88,
+    overflow: "hidden",
     borderRadius: 12,
     backgroundColor: "#F7F7F7",
     justifyContent: "center",
@@ -348,14 +463,11 @@ const styles = StyleSheet.create({
     borderColor: C.border,
   },
   videoIconBg: { justifyContent: "center", alignItems: "center" },
-  playBadge: {
-    position: "absolute",
-    bottom: 4,
-    right: 4,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: C.primary,
+  playCentro: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.55)",
     justifyContent: "center",
     alignItems: "center",
   },
