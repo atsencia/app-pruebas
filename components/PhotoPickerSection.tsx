@@ -270,6 +270,9 @@
                     placeholderTextColor={C.textSecondary}
                     value={foto.descripcion}
                     onChangeText={(v) => updateDescripcion(index, v)}
+                    autoCorrect
+                    spellCheck
+                    autoCapitalize="sentences"
                     multiline
                     numberOfLines={2}
                   />

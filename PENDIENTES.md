@@ -12,11 +12,24 @@ guardan en `documentDirectory` los tiles del punto actual (zoom ~17, 2x2 o
 bloquea la captura). La zona de obra precargada (opción 2) solo si en campo
 se queda mucho sin mapa.
 
-- [ ] Proveedor de tiles: MapTiler (plan gratis, clave a nombre de Sencia;
-      falta saber quién crea la cuenta). Mientras tanto probar con OSM, que
-      no permite uso intensivo desde apps.
-- [ ] Atribución del mapa ("© OpenStreetMap" / MapTiler) dentro del círculo.
+Hecho 2026-12-18 (sin probar en equipo): `lib/miniMapa.ts` + `lib/teselas.ts`,
+MapTiler streets-v2 512 px a z18, bloque 2×2 en `cacheDirectory/minimapa/`,
+clave en `EXPO_PUBLIC_MAPTILER_KEY` (restringida por User-Agent
+`com.sencia.vecindad`). El círculo lleva el lote del KMZ, cono del rumbo y
+"© MapTiler © OSM"; la marca escribe también Zona · Manzana · Inmueble.
+- [ ] Poner la clave en `.env.local` y en EAS (production) y probar en equipo.
+- [ ] Plan gratis de MapTiler = uso no comercial: pasar a Flex o pedir permiso antes de usarlo en campo.
 - [ ] Sale en la 1.0.10.
+
+## Lotes del proyecto en la georreferenciación (2026-12-18, sin probar en equipo)
+
+`assets/data/predios-proyecto.json` sale del KMZ "INMUEBLES ACTAS" (344 lotes,
+zona/manzana/inmueble, cuadrilla, barrio, dirección) con
+`scripts/kmz-a-predios.py`. El mapa nativo (`my-module`, osmdroid) los dibuja
+por color de cuadrilla y resalta el lote del punto; al abrir sin punto guardado
+se marca el GPS. Requiere build nativo nuevo (1.0.10).
+- [ ] Probar en equipo: GPS al abrir, lote resaltado, rendimiento con 344 polígonos.
+- [ ] Si llega un KMZ nuevo, regenerar el JSON.
 
 ## Respaldo local de fotos/videos/PDFs (módulo nativo `actas-storage`)
 

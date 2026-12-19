@@ -72,6 +72,8 @@ function Campo({ label, ...rest }: { label: string } & React.ComponentProps<type
     <View style={styles.campo}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        autoCorrect
+        spellCheck
         {...rest}
         placeholderTextColor={T.textSecondary}
         style={[styles.input, foco && styles.inputFoco]}

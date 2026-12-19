@@ -18,6 +18,11 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useAuth } from "@/contexts/AuthContext";
 import SignaturePad from "@/components/SignaturePad";
+import { quitarM, conM, partirFrenteFondo, unirFrenteFondo } from "@/lib/metros";
+import {
+  CasoFirmaPropietario, ErroresFirmaPropietario, ASISTENTE_VACIO, AsistenteFirma,
+  erroresFirmaPropietario, firmaPropietarioResuelta, normalizarCasoFirma,
+} from "@/lib/firmaPropietario";
 import MapPicker from "../components/MapPicker";
 import PhotoPickerSection from "@/components/PhotoPickerSection";
 import VideoPickerSection from "@/components/VideoPickerSection";
@@ -58,7 +63,7 @@ export interface FirmaPersona {
   firma:  string | null;
 }
 
-export interface FirmaPropietarioPredio {
+export interface FirmaPropietarioPredio extends CasoFirmaPropietario {
   nombre:   string;
   correo:   string;
   celular:  string;
@@ -144,7 +149,7 @@ export interface FormData {
   revisionPropietario: { fecha: string } | null;
 }
 
-interface FieldErrors {
+interface FieldErrors extends ErroresFirmaPropietario {
   nombre?:    string;
   cedula?:    string;
   direccion?: string;
@@ -255,13 +260,36 @@ function SelectField({ label, value, options, onChange, defaultEmpty }: SelectFi
 }
 
 // ─────────────────────────────────────────────
+// METROS: frente, fondo y ancho de acceso se escriben como número y se guardan
+// con la "M" ya concatenada ("10 M x 20 M", "3.5 M"), que es lo que sale en el
+// acta y el Excel. Los valores viejos sin "M" se muestran tal cual.
+// ─────────────────────────────────────────────
+
+/** Campo numérico con la "M" de metros a la derecha. */
+function InputMetros({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <View style={styles.metrosWrap}>
+      <Input style={[styles.input, styles.metrosInput]} placeholder={placeholder} placeholderTextColor={C.textSecondary}
+        value={value} onChangeText={(v) => onChange(v.replace(/[^\d.,]/g, ""))} keyboardType="decimal-pad" />
+      <Text style={styles.metrosSufijo}>M</Text>
+    </View>
+  );
+}
+
+// ─────────────────────────────────────────────
 // SUB-COMPONENTE: INPUT (TextInput con borde que se oscurece al enfocar)
 // ─────────────────────────────────────────────
 
 function Input({ style, onFocus, onBlur, ...rest }: React.ComponentProps<typeof TextInput>) {
   const [focused, setFocused] = useState(false);
+  // Autocorrector y corrección ortográfica del teclado en los campos de texto
+  // (dic 2026). En correo no: cambiaría la dirección.
+  const esCorreo = rest.keyboardType === "email-address";
   return (
     <TextInput
+      autoCorrect={!esCorreo}
+      spellCheck={!esCorreo}
+      autoCapitalize={esCorreo ? "none" : "sentences"}
       {...rest}
       style={[style, focused && styles.inputFocused]}
       onFocus={(e) => { setFocused(true); onFocus?.(e); }}
@@ -480,7 +508,16 @@ export default function FormScreen() {
         setField("observacionesProfesional", f.observacionesProfesional ?? "");
         setField("firmaConcesionario",     conFirmaLocal(f.firmaConcesionario)     ?? { nombre: "", cedula: "", cargo: "", firma: null });
         setField("firmaProfesional",       conFirmaLocal(f.firmaProfesional)       ?? { nombre: "", cedula: "", cargo: "", firma: null });
-        setField("firmaPropietarioPredio", conFirmaLocal(f.firmaPropietarioPredio) ?? { nombre: "", correo: "", celular: "", firma: null });
+        const fpp = conFirmaLocal(f.firmaPropietarioPredio) ?? { nombre: "", correo: "", celular: "", firma: null };
+        if (f.tipoRegistro !== "zona_proyecto") {
+          // Antes eran dos apartados; ahora uno solo: se completan entre sí.
+          fpp.nombre  = fpp.nombre  || (f.nombre ?? "");
+          fpp.celular = fpp.celular || (f.telefono ?? "");
+          fpp.correo  = fpp.correo  || (f.firmaPropietario?.correo ?? "");
+          if (!f.telefono && fpp.celular) setField("telefono", fpp.celular);
+          if (!f.firmaPropietario?.correo && fpp.correo) setField("propCorreo", fpp.correo);
+        }
+        setField("firmaPropietarioPredio", fpp);
         // Las firmas del personal en sitio vienen como "fotos" (evidencia) con
         // tipo firma_sitio: no son fotos del formulario, vuelven a personalSitio.
         const todasFotos: any[] = data.multimedia?.fotos ?? [];
@@ -709,6 +746,30 @@ export default function FormScreen() {
 
   const setFirmaProp = (field: keyof FirmaPropietarioPredio, value: any) =>
     setField("firmaPropietarioPredio", { ...form.firmaPropietarioPredio, [field]: value });
+  const limpiarError = (k: keyof FieldErrors) => { if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined })); };
+  // Dueño no desea firmar / recibe asistencia al firmar: se excluyen entre sí.
+  const quienCierra = user?.nombre && user.nombre !== user.username
+    ? `${user.nombre} (${user.username})` : (user?.username ?? "");
+  const setNoFirma = (v: boolean) => setField("firmaPropietarioPredio", {
+    ...form.firmaPropietarioPredio, noFirma: v,
+    noFirmaFecha: v ? new Date().toISOString() : null,
+    ...(v ? { conAsistencia: false } : {}),
+  });
+  const setConAsistencia = (v: boolean) => setField("firmaPropietarioPredio", {
+    ...form.firmaPropietarioPredio, conAsistencia: v,
+    asistente: form.firmaPropietarioPredio.asistente ?? ASISTENTE_VACIO,
+  });
+  const setAsistente = (campo: keyof AsistenteFirma, v: string) => setField("firmaPropietarioPredio", {
+    ...form.firmaPropietarioPredio,
+    asistente: { ...(form.firmaPropietarioPredio.asistente ?? ASISTENTE_VACIO), [campo]: v },
+  });
+  // Un solo apartado de propietario (dic 2026): nombre, celular y correo son
+  // también los del dueño que firma, así que se escriben en los dos lados.
+  const CAMPO_FIRMA = { nombre: "nombre", telefono: "celular", propCorreo: "correo" } as const;
+  const setPropietario = (campo: keyof typeof CAMPO_FIRMA, value: string) => {
+    set(campo, value);
+    setFirmaProp(CAMPO_FIRMA[campo], value);
+  };
 
   const direccionFinal = (): string => {
     const base = (form.direccion ?? "").trim();
@@ -732,6 +793,9 @@ export default function FormScreen() {
     }
     if (!(form.direccion ?? '').trim()) e.direccion = 'La dirección es requerida';
   }
+
+  // Dueño que no firma (motivo) o que firma con asistencia (datos de quien asiste).
+  if (!esMadre) Object.assign(e, erroresFirmaPropietario(form.firmaPropietarioPredio));
 
   // codigoProyecto requerido si es madre o zona
   if ((esMadre || esZona) && !(form.codigoProyecto ?? '').trim()) {
@@ -814,7 +878,7 @@ export default function FormScreen() {
     },
     firmaConcesionario:     form.firmaConcesionario,
     firmaProfesional:       form.firmaProfesional,
-    firmaPropietarioPredio: form.firmaPropietarioPredio,
+    firmaPropietarioPredio: normalizarCasoFirma(form.firmaPropietarioPredio, quienCierra),
     // Las firmas van como data URI/archivo; FtpuploadServices las sube como
     // evidencia y deja aquí solo el nombre del archivo.
     personalSitio,
@@ -971,7 +1035,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
     // basta con sus datos de contacto.
     esMadre
       ? !!((form.firmaPropietarioPredio.celular ?? "").trim() || (form.firmaPropietarioPredio.correo ?? "").trim())
-      : !!form.firmaPropietarioPredio.firma,
+      : firmaPropietarioResuelta(form.firmaPropietarioPredio),
   ];
   const seccionesCompletas = progresoSecciones.filter(Boolean).length;
 
@@ -1078,11 +1142,11 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               style={({ pressed }) => [
                 styles.tipoActaBtn,
                 active && styles.tipoActaBtnActive,
-                tipoActaDeMadre && !active && { opacity: 0.45 },
-                pressed && !tipoActaDeMadre && { opacity: 0.8 },
+                (tipoActaDeMadre || isEditing) && !active && { opacity: 0.45 },
+                pressed && !tipoActaDeMadre && !isEditing && { opacity: 0.8 },
               ]}
               onPress={() => set("tipoActa", opt.value)}
-              disabled={!!tipoActaDeMadre}
+              disabled={!!tipoActaDeMadre || isEditing}
               accessibilityRole="button"
               accessibilityLabel={opt.label}
               accessibilityState={{ selected: active, disabled: !!tipoActaDeMadre }}
@@ -1161,7 +1225,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             <View style={styles.lockedBanner}>
               <Feather name="lock" size={13} color="#7C3AED" />
               <Text style={styles.lockedBannerText}>
-                Nombre, cédula y dirección bloqueados — vienen del registro pre-cargado
+                La cabecera no se edita al corregir un acta. Si hay un error aquí, pídele a Coordinación o a PowerChina que lo corrija desde el panel.
               </Text>
             </View>
           )}
@@ -1170,11 +1234,12 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             <Input
               style={[styles.input, errors.nombre && styles.inputError, isEditing && styles.inputLocked]}
               placeholder="Ej. Juan García López"
+              autoCorrect={false} autoCapitalize="words"
               placeholderTextColor={C.textSecondary}
               value={form.nombre}
               onChangeText={(v) => {
                 if (isEditing) return;
-                set("nombre", v);
+                setPropietario("nombre", v);
                 if (errors.nombre) setErrors((e) => ({ ...e, nombre: undefined }));
               }}
               editable={!isEditing}
@@ -1198,26 +1263,40 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             />
           </Field>
 
-          <View style={styles.row}>
-            <View style={styles.rowHalf}>
-              <Field label="Teléfono">
-                <Input
-                  style={styles.input}
-                  placeholder="Ej. 3001234567"
-                  placeholderTextColor={C.textSecondary}
-                  value={form.telefono}
-                  onChangeText={(v) => set("telefono", v.replace(/\D/g, ""))}
-                  keyboardType="phone-pad"
-                  maxLength={15}
-                />
-              </Field>
-            </View>
-          </View>
+          <Field label="Celular">
+            <Input
+              style={[styles.input, isEditing && styles.inputLocked]}
+              placeholder="Ej. 3001234567"
+              placeholderTextColor={C.textSecondary}
+              value={form.telefono}
+              onChangeText={(v) => { if (!isEditing) setPropietario("telefono", v.replace(/\D/g, "")); }}
+              keyboardType="phone-pad"
+              maxLength={15}
+              editable={!isEditing}
+            />
+          </Field>
+
+          <Field label="Correo electrónico">
+            <Input
+              style={[styles.input, isEditing && styles.inputLocked]}
+              placeholder="propietario@correo.com"
+              placeholderTextColor={C.textSecondary}
+              value={form.propCorreo}
+              onChangeText={(v) => { if (!isEditing) setPropietario("propCorreo", v.trim()); }}
+              keyboardType="email-address"
+              editable={!isEditing}
+            />
+          </Field>
+
+          {esMadre && (
+            <InfoBox text="El dueño no firma aquí: al final, Social le envía desde el panel un solo link (&quot;Firmas del lote&quot;) a este celular o correo, y con esa firma quedan firmadas esta acta y todas sus zonas." />
+          )}
 
           <Field label="Dirección" error={errors.direccion}>
             <Input
               style={[styles.input, styles.inputMultiline, errors.direccion && styles.inputError, isEditing && styles.inputLocked]}
               placeholder="Calle, número, barrio, ciudad..."
+              autoCorrect={false}
               placeholderTextColor={C.textSecondary}
               value={form.direccion}
               onChangeText={(v) => {
@@ -1233,7 +1312,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
 
           {/* ZONA / APARTAMENTO — no aplica dentro de una acta "Por Zona" */}
           {!esZona && (
-            <>
+            <View pointerEvents={isEditing ? "none" : "auto"} style={isEditing ? { opacity: 0.6 } : undefined}>
               <ToggleField
                 label="¿El predio se divide en zonas / apartamentos?"
                 value={form.tieneZona ?? false}
@@ -1245,6 +1324,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
                     <Input
                       style={[styles.input, styles.zonaInput]}
                       placeholder="Ej. Torre 1 Apto 234 / Zona B"
+                      autoCorrect={false}
                       placeholderTextColor={C.textSecondary}
                       value={form.zonaDesc ?? ""}
                       onChangeText={(v) => set("zonaDesc", v)}
@@ -1262,10 +1342,49 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
                   </View>
                 </View>
               )}
-            </>
+            </View>
           )}
         </CollapsibleSection>
+        </>
+        )}
 
+        {/* Zona con lote: el propietario viene del encabezado, pero quien firma
+            es el dueño o residente de esta zona. */}
+        {encabezadoColapsado && (
+          <Section icon="home" title="Dueño o residente de la zona">
+            <InfoBox text="Persona que firma esta acta: el propietario o residente de la zona." />
+            <Field label="Nombre completo">
+              <Input style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
+                value={form.firmaPropietarioPredio.nombre} onChangeText={(v) => setFirmaProp("nombre", v)}
+                autoCorrect={false} autoCapitalize="words" />
+            </Field>
+            <Field label="Celular">
+              <Input style={styles.input} placeholder="Ej. 3001234567" placeholderTextColor={C.textSecondary}
+                value={form.firmaPropietarioPredio.celular}
+                onChangeText={(v) => setFirmaProp("celular", v.replace(/\D/g, ""))}
+                keyboardType="phone-pad" maxLength={15} />
+            </Field>
+            <Field label="Correo electrónico">
+              <Input style={styles.input} placeholder="propietario@correo.com" placeholderTextColor={C.textSecondary}
+                value={form.firmaPropietarioPredio.correo} onChangeText={(v) => setFirmaProp("correo", v.trim())}
+                keyboardType="email-address" />
+            </Field>
+          </Section>
+        )}
+
+        {/* PERSONAL EN SITIO — selección de cuadrilla arriba (dic 2026). Va en
+            observaciones, no en los recuadros de firma. */}
+        <FirmaSection icon="users" title="Personal en sitio" signed={faltantesPersonalSitio(personalSitio).length === 0}>
+          <InfoBox text="Equipo PowerChina de la visita y acompañantes. No firman los recuadros del acta: quedan en observaciones y sus firmas se adjuntan como evidencia fotográfica. El Representante Delegado de Sencia y el Profesional Técnico del acta firman después, fuera del app." />
+          <PersonalSitioSection
+            value={personalSitio}
+            onChange={(p) => set("personalSitio", p)}
+            token={user?.token}
+          />
+        </FirmaSection>
+
+        {!encabezadoColapsado && (
+        <>
         {/* 2. INTERVENTORÍA: ya no se captura en el app (dic 2026). Los links de
             firma van al usuario "Interventoría" del panel. Los campos inter* se
             conservan en el form para no borrar los datos de actas viejas al editarlas. */}
@@ -1274,25 +1393,33 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <Section icon="home" title="Datos del Predio">
           <View style={styles.row}>
             <View style={styles.rowHalf}>
-              <Field label="Frente y fondo (m)">
-                <Input style={styles.input} placeholder="Ej. 20" placeholderTextColor={C.textSecondary}
-                  value={form.longitudFrenteYFondo} onChangeText={(v) => set("longitudFrenteYFondo", v)} keyboardType="decimal-pad" />
+              <Field label="Frente">
+                <InputMetros placeholder="Ej. 10" value={partirFrenteFondo(form.longitudFrenteYFondo).frente}
+                  onChange={(v) => set("longitudFrenteYFondo", unirFrenteFondo(v, partirFrenteFondo(form.longitudFrenteYFondo).fondo))} />
               </Field>
             </View>
+            <View style={styles.rowHalf}>
+              <Field label="Fondo">
+                <InputMetros placeholder="Ej. 20" value={partirFrenteFondo(form.longitudFrenteYFondo).fondo}
+                  onChange={(v) => set("longitudFrenteYFondo", unirFrenteFondo(partirFrenteFondo(form.longitudFrenteYFondo).frente, v))} />
+              </Field>
+            </View>
+          </View>
+          <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="No. de pisos">
                 <Input style={styles.input} placeholder="Ej. 2" placeholderTextColor={C.textSecondary}
                   value={form.numeroPisos} onChangeText={(v) => set("numeroPisos", v.replace(/\D/g, ""))} keyboardType="numeric" maxLength={2} />
               </Field>
             </View>
-          </View>
-          <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Estrato">
                 <Input style={styles.input} placeholder="Ej. 3" placeholderTextColor={C.textSecondary}
                   value={form.estrato} onChangeText={(v) => set("estrato", v.replace(/\D/g, ""))} keyboardType="numeric" maxLength={1} />
               </Field>
             </View>
+          </View>
+          <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Año construcción">
                 <Input style={styles.input} placeholder="Ej. 1998" placeholderTextColor={C.textSecondary}
@@ -1314,6 +1441,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               <Input
                 style={styles.input}
                 placeholder="Ej. Cabina 2, Palco Norte, Zona VIP, Local 14..."
+                autoCorrect={false}
                 placeholderTextColor={C.textSecondary}
                 value={form.zonaDesc ?? ''}
                 onChangeText={(v) => set('zonaDesc', v)}
@@ -1333,7 +1461,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
         {/* 4. INSPECCIÓN DE FACHADA Y UBICACIÓN */}
           <CollapsibleSection
           icon="map"
-          title="Fachada y Ubicación"
+          title="Cerramiento y Estados de Fachada"
           filled={
             form.latitud !== null ||
             form.fotosFachada.length > 0 ||
@@ -1358,14 +1486,14 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           )}
           <View style={styles.fachadaSubHeader}>
             <View style={styles.fachadaSubIconBg}><Feather name="grid" size={12} color={C.primary} /></View>
-            <Text style={styles.fachadaSubTitle}>Acabados y Estado de Fachada</Text>
+            <Text style={styles.fachadaSubTitle}>Acabados, Cerramiento y Estados de Fachada</Text>
           </View>
           <Field label="Tipo de acabados en pisos y su estado">
             <Input style={[styles.input, styles.inputMultilineSmall]}
               placeholder="Ej. Cerámica — buen estado, sin grietas visibles" placeholderTextColor={C.textSecondary}
               value={form.acabadosPisos} onChangeText={(v) => set("acabadosPisos", v)} multiline numberOfLines={2} />
           </Field>
-          <Field label="Estado de la fachada">
+          <Field label="Cerramiento y estados de fachada">
             <Input style={[styles.input, styles.inputMultilineSmall]}
               placeholder="Ej. Pintura — buen estado, con mantenimiento reciente" placeholderTextColor={C.textSecondary}
               value={form.estadoFachada} onChangeText={(v) => set("estadoFachada", v)} multiline numberOfLines={2} />
@@ -1454,9 +1582,9 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               </View>
             </>
           )}
-          <Field label="Ancho de acceso vehicular (m)">
-            <Input style={styles.input} placeholder="Ej. 3.5" placeholderTextColor={C.textSecondary}
-              value={form.anchoAccesoVehicular} onChangeText={(v) => set("anchoAccesoVehicular", v)} keyboardType="decimal-pad" />
+          <Field label="Ancho de acceso vehicular">
+            <InputMetros placeholder="Ej. 3.5" value={quitarM(form.anchoAccesoVehicular)}
+              onChange={(v) => set("anchoAccesoVehicular", conM(v))} />
           </Field>
         </Section>
         </>
@@ -1466,7 +1594,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
   {!esMadre &&(
           <Section icon="alert-triangle" title="Evaluación Estructural">
           <InfoBox text="Las fisuras son discontinuidades en muros, vigas, columnas, losas y placas de entrepiso." />
-          <ToggleField label="Fisuras cerradas" description="Discontinuidad cerrada que no afecta la calidad estructural."
+          <ToggleField label="Fisuras superficiales" description="Discontinuidad cerrada que no afecta la calidad estructural."
             value={form.fisurasCerradas} onChange={(v) => set("fisurasCerradas", v)} />
           {form.fisurasCerradas && (
             <Input style={[styles.input, styles.inputMultilineSmall, styles.inputCrece, styles.inputIndented]}
@@ -1474,7 +1602,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               value={form.fisurasCerradasDesc} onChangeText={(v) => set("fisurasCerradasDesc", v)} multiline />
           )}
           <View style={styles.divider} />
-          <ToggleField label="Fisuras abiertas" description="Discontinuidad abierta (0.2–2.0 mm) que puede afectar la estabilidad."
+          <ToggleField label="Fisuras profundas" description="Discontinuidad abierta (0.2–2.0 mm) que puede afectar la estabilidad."
             value={form.fisurasAbiertas} onChange={(v) => set("fisurasAbiertas", v)} />
           {form.fisurasAbiertas && (
             <Input style={[styles.input, styles.inputMultilineSmall, styles.inputCrece, styles.inputIndented]}
@@ -1647,16 +1775,6 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
         </Section>
 )}
 
-        {/* 13. PERSONAL EN SITIO (va en observaciones, no en los recuadros) */}
-        <FirmaSection icon="users" title="Personal en sitio" signed={faltantesPersonalSitio(personalSitio).length === 0}>
-          <InfoBox text="Equipo PowerChina de la visita y acompañantes. No firman los recuadros del acta: quedan en observaciones y sus firmas se adjuntan como evidencia fotográfica. El Representante Delegado de Sencia y el Profesional Técnico del acta firman después, fuera del app." />
-          <PersonalSitioSection
-            value={personalSitio}
-            onChange={(p) => set("personalSitio", p)}
-            token={user?.token}
-          />
-        </FirmaSection>
-
         {/* 14. RESUMEN (completo, antes de la firma del propietario) */}
         <View style={styles.summary}>
           <Text style={styles.summaryTitle}>Resumen del Registro</Text>
@@ -1668,7 +1786,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           <SummaryItem icon="home"        label="Pisos"           value={form.numeroPisos ? `${form.numeroPisos} pisos — estrato ${form.estrato || "?"}` : "—"} filled={!!form.numeroPisos} />
           <SummaryItem icon="map-pin"     label="Ubicación"       value={form.latitud !== null ? `${Number(form.latitud).toFixed(5)}, ${Number(form.longitud).toFixed(5)}` : "Sin capturar"} filled={form.latitud !== null} />
           <SummaryItem icon="zap"         label="Servicios"       value={SERVICIOS.map((sv) => `${sv.label}: ${(form as any)[sv.key] || "N/A"}`).join(" · ")} filled={SERVICIOS.some((sv) => !!(form as any)[sv.key])} />
-          <SummaryItem icon="alert-triangle" label="Estructura"   value={[form.fisurasCerradas && "Fisuras cerradas", form.fisurasAbiertas && "Fisuras abiertas", form.grietas && "Grietas"].filter(Boolean).join(", ") || "Sin hallazgos"} filled />
+          <SummaryItem icon="alert-triangle" label="Estructura"   value={[form.fisurasCerradas && "Fisuras superficiales", form.fisurasAbiertas && "Fisuras profundas", form.grietas && "Grietas"].filter(Boolean).join(", ") || "Sin hallazgos"} filled />
           <SummaryItem icon="camera"      label="Fotos generales" value={`${form.fotos.length} adjuntas`}        filled={form.fotos.length > 0} />
           <SummaryItem icon="image"       label="Fotos fachada"   value={`${form.fotosFachada.length} adjuntas`} filled={form.fotosFachada.length > 0} />
           <SummaryItem icon="video"       label="Videos"          value={`${form.videos.length} adjuntos`}       filled={form.videos.length > 0} />
@@ -1691,37 +1809,42 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           {esMadre ? (
             <SummaryItem icon="home"      label="Firma propiet."  value="Por link al final, por todo el lote" filled />
           ) : (
-            <SummaryItem icon="home"      label="Firma propiet."  value={form.firmaPropietarioPredio.firma ? "Capturada" : "Sin capturar"} filled={!!form.firmaPropietarioPredio.firma} />
+            <SummaryItem icon="home"      label="Firma propiet."
+              value={form.firmaPropietarioPredio.noFirma
+                ? `No firma: ${(form.firmaPropietarioPredio.motivoNoFirma ?? "").trim() || "falta el motivo"}`
+                : form.firmaPropietarioPredio.firma
+                  ? (form.firmaPropietarioPredio.conAsistencia
+                    ? `Capturada, con asistencia de ${(form.firmaPropietarioPredio.asistente?.nombre ?? "").trim() || "—"}`
+                    : "Capturada")
+                  : "Sin capturar"}
+              filled={firmaPropietarioResuelta(form.firmaPropietarioPredio)} />
           )}
         </View>
 
         {/* 15. FIRMA — DUEÑO DEL PREDIO (primero revisa la vista previa) */}
         <FirmaSection icon="home" title={esMadre ? "Dueño del Predio" : "Firma del Dueño del Predio"}
-          signed={esMadre ? !!((form.firmaPropietarioPredio.celular ?? "").trim() || (form.firmaPropietarioPredio.correo ?? "").trim()) : !!form.firmaPropietarioPredio.firma}>
+          signed={esMadre ? !!((form.firmaPropietarioPredio.celular ?? "").trim() || (form.firmaPropietarioPredio.correo ?? "").trim()) : firmaPropietarioResuelta(form.firmaPropietarioPredio)}>
+          {!esMadre && (<>
+          <ToggleField label="Dueño no desea firmar" value={!!form.firmaPropietarioPredio.noFirma}
+            onChange={(v) => { setNoFirma(v); limpiarError("motivoNoFirma"); }} />
+          {form.firmaPropietarioPredio.noFirma && (
+            <>
+              <Field label="Motivo exacto por el que no desea firmar" error={errors.motivoNoFirma}>
+                <Input style={[styles.input, styles.inputMultiline, errors.motivoNoFirma && styles.inputError]}
+                  placeholder="Escribe el motivo tal como lo expresa el dueño..." placeholderTextColor={C.textSecondary}
+                  value={form.firmaPropietarioPredio.motivoNoFirma ?? ""}
+                  onChangeText={(v) => { setFirmaProp("motivoNoFirma", v); limpiarError("motivoNoFirma"); }}
+                  multiline numberOfLines={4} />
+              </Field>
+              <InfoBox text={`En el acta y en observaciones quedará que el dueño no firmó, con este motivo, la fecha (${new Date(form.firmaPropietarioPredio.noFirmaFecha ?? Date.now()).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}) y quién cerró el acta: ${quienCierra || "el usuario del app"}.`} />
+            </>
+          )}
+          </>)}
+          {!(form.firmaPropietarioPredio.noFirma && !esMadre) && (
           <InfoBox text={esMadre
-            ? "Acta inicial del lote: el dueño NO firma aquí. Al final, Social le envía desde el panel un solo link (\"Firmas del lote\") y con esa firma quedan firmadas esta acta y todas sus zonas. Deja su celular y correo para enviárselo."
-            : "Datos de contacto y firma manuscrita del propietario o residente del predio."} />
-          <View style={styles.row}>
-            <View style={styles.rowHalf}>
-              <Field label="Nombre completo">
-                <Input style={styles.input} placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
-                  value={form.firmaPropietarioPredio.nombre} onChangeText={(v) => setFirmaProp("nombre", v)} />
-              </Field>
-            </View>
-            <View style={styles.rowHalf}>
-              <Field label="Celular">
-                <Input style={styles.input} placeholder="Ej. 3001234567" placeholderTextColor={C.textSecondary}
-                  value={form.firmaPropietarioPredio.celular}
-                  onChangeText={(v) => setFirmaProp("celular", v.replace(/\D/g, ""))}
-                  keyboardType="phone-pad" maxLength={15} />
-              </Field>
-            </View>
-          </View>
-          <Field label="Correo electrónico">
-            <Input style={styles.input} placeholder="propietario@correo.com" placeholderTextColor={C.textSecondary}
-              value={form.firmaPropietarioPredio.correo} onChangeText={(v) => setFirmaProp("correo", v.trim())}
-              keyboardType="email-address" autoCapitalize="none" />
-          </Field>
+            ? "Acta inicial del lote: el dueño NO firma aquí. Al final, Social le envía desde el panel un solo link (\"Firmas del lote\") al celular o correo de Datos del Propietario, y con esa firma quedan firmadas esta acta y todas sus zonas."
+            : `Firma manuscrita de ${(form.firmaPropietarioPredio.nombre ?? "").trim() || "el propietario o residente del predio"}. Sus datos de contacto van ${encabezadoColapsado ? "en Dueño o residente de la zona" : "en Datos del Propietario"}, arriba.`} />
+          )}
 
           {!esMadre && (<>
           <Pressable
@@ -1732,6 +1855,45 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             <Feather name="eye" size={18} color={T.primary} />
             <Text style={styles.vistaPreviaTxt}>Ver vista previa del acta</Text>
           </Pressable>
+
+          {!form.firmaPropietarioPredio.noFirma && (<>
+          <ToggleField label="Recibe asistencia al firmar" value={!!form.firmaPropietarioPredio.conAsistencia}
+            onChange={setConAsistencia} />
+          {form.firmaPropietarioPredio.conAsistencia && (
+            <>
+              <InfoBox text="Datos de la persona que ayuda al dueño a firmar. Quedan en observaciones del acta; la firma y los datos del recuadro siguen siendo los del dueño." />
+              <Field label="Nombre completo de quien asiste" error={errors.asistenteNombre}>
+                <Input style={[styles.input, errors.asistenteNombre && styles.inputError]} autoCorrect={false} autoCapitalize="words"
+                  placeholder="Nombre y apellidos" placeholderTextColor={C.textSecondary}
+                  value={form.firmaPropietarioPredio.asistente?.nombre ?? ""}
+                  onChangeText={(v) => { setAsistente("nombre", v); limpiarError("asistenteNombre"); }} />
+              </Field>
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Field label="Cédula" error={errors.asistenteCedula}>
+                    <Input style={[styles.input, errors.asistenteCedula && styles.inputError]} keyboardType="number-pad"
+                      placeholder="Solo números" placeholderTextColor={C.textSecondary}
+                      value={form.firmaPropietarioPredio.asistente?.cedula ?? ""}
+                      onChangeText={(v) => { setAsistente("cedula", v.replace(/\D/g, "")); limpiarError("asistenteCedula"); }} />
+                  </Field>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Field label="Celular" error={errors.asistenteCelular}>
+                    <Input style={[styles.input, errors.asistenteCelular && styles.inputError]} keyboardType="phone-pad"
+                      placeholder="3001234567" placeholderTextColor={C.textSecondary}
+                      value={form.firmaPropietarioPredio.asistente?.celular ?? ""}
+                      onChangeText={(v) => { setAsistente("celular", v); limpiarError("asistenteCelular"); }} />
+                  </Field>
+                </View>
+              </View>
+              <Field label="Correo de contacto" error={errors.asistenteCorreo}>
+                <Input style={[styles.input, errors.asistenteCorreo && styles.inputError]} keyboardType="email-address"
+                  placeholder="correo@ejemplo.com" placeholderTextColor={C.textSecondary}
+                  value={form.firmaPropietarioPredio.asistente?.correo ?? ""}
+                  onChangeText={(v) => { setAsistente("correo", v.trim()); limpiarError("asistenteCorreo"); }} />
+              </Field>
+            </>
+          )}
 
           {form.revisionPropietario || form.firmaPropietarioPredio.firma ? (
             <>
@@ -1760,6 +1922,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             </View>
           )}
           </>)}
+          </>)}
         </FirmaSection>
 
         {Object.keys(errors).length > 0 && (
@@ -1773,6 +1936,12 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
             {errors.nombre    && <Text style={styles.errorSummaryItem}>• Nombre: {errors.nombre}</Text>}
             {errors.cedula    && <Text style={styles.errorSummaryItem}>• Cédula: {errors.cedula}</Text>}
             {errors.direccion && <Text style={styles.errorSummaryItem}>• Dirección: {errors.direccion}</Text>}
+            {([
+              ["motivoNoFirma", "Firma del dueño"], ["asistenteNombre", "Asistencia"], ["asistenteCedula", "Asistencia"],
+              ["asistenteCelular", "Asistencia"], ["asistenteCorreo", "Asistencia"],
+            ] as const).map(([k, etiqueta]) => errors[k] ? (
+              <Text key={k} style={styles.errorSummaryItem}>• {etiqueta}: {errors[k]}</Text>
+            ) : null)}
           </View>
         )}
 
@@ -2194,6 +2363,9 @@ const styles = StyleSheet.create({
   usoLabel:          { width: 120, fontSize: 14, fontFamily: "Inter_500Medium", color: C.text },
   usoInputContainer: { flex: 1 },
 
+  metrosWrap:      { justifyContent: "center" },
+  metrosInput:     { paddingRight: 34 },
+  metrosSufijo:    { position: "absolute", right: 14, fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.textSecondary },
   fachadaDivider:  { height: 1, backgroundColor: C.border, marginVertical: 6 },
   fachadaSubHeader:{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
   fachadaSubIconBg:{ width: 28, height: 28, borderRadius: 14, backgroundColor: T.surface, justifyContent: "center", alignItems: "center" },

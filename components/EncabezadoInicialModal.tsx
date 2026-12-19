@@ -50,7 +50,7 @@ const GRUPOS: { titulo: string; campos: Def[] }[] = [
     // La dirección de una zona se envía como "solo la zona" y el servidor le
     // antepone la del Acta Inicial, así que aquí no se puede versionar.
     { key: 'direccion',            label: 'Dirección del edificio', tipo: 'text', fija: true },
-    { key: 'longitudFrenteYFondo', label: 'Frente y fondo (m)',     tipo: 'text' },
+    { key: 'longitudFrenteYFondo', label: 'Frente x fondo',         tipo: 'text' },
     { key: 'numeroPisos',          label: 'No. de pisos',           tipo: 'num', max: 2 },
     { key: 'estrato',              label: 'Estrato',                tipo: 'num', max: 1 },
     { key: 'anioConstruccion',     label: 'Año de construcción',    tipo: 'num', max: 4 },
@@ -81,7 +81,7 @@ const GRUPOS: { titulo: string; campos: Def[] }[] = [
     { key: 'usoGaraje',            label: 'Se usa como',                tipo: 'text' },
     { key: 'usoGarajeComercial',   label: 'Uso comercial',              tipo: 'text' },
     { key: 'usoGarajeResidencial', label: 'Uso residencial',            tipo: 'text' },
-    { key: 'anchoAccesoVehicular', label: 'Ancho de acceso vehicular (m)', tipo: 'text' },
+    { key: 'anchoAccesoVehicular', label: 'Ancho de acceso vehicular', tipo: 'text' },
   ]},
 ];
 
@@ -180,6 +180,8 @@ export default function EncabezadoInicialModal({
           onChangeText={(v) => setB(d.key, d.tipo === 'num' ? v.replace(/\D/g, '') : v)}
           keyboardType={d.tipo === 'num' ? 'numeric' : d.tipo === 'phone' ? 'phone-pad' : d.tipo === 'email' ? 'email-address' : 'default'}
           autoCapitalize={d.tipo === 'email' ? 'none' : 'sentences'}
+          autoCorrect={d.tipo === 'text'}
+          spellCheck={d.tipo === 'text'}
           maxLength={d.max}
           placeholder="—"
           placeholderTextColor={C.textSecondary}
