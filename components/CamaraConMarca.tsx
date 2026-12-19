@@ -13,6 +13,7 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MarcaAgua from "./MarcaAgua";
 import { MarcaGeo, marcaDelMomento, useGeoBrujula } from "@/lib/geoMarca";
+import { useTeselas } from "@/lib/miniMapa";
 
 interface Props {
   visible: boolean;
@@ -28,6 +29,8 @@ export default function CamaraConMarca({ visible, restantes, onFoto, onCerrar }:
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { pos, rumbo, calibrar } = useGeoBrujula(visible);
+  // Mini mapa: baja las teselas de donde está el gestor mientras la cámara está abierta.
+  useTeselas(pos?.coords.latitude ?? null, pos?.coords.longitude ?? null, visible);
   const [disparando, setDisparando] = useState(false);
   const [tomadas, setTomadas] = useState<string[]>([]);
   const [linterna, setLinterna] = useState(false);

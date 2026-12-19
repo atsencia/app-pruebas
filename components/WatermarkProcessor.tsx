@@ -30,6 +30,8 @@ export default function WatermarkProcessor({ photoUri, marca, onCapture }: Props
   const shotRef = useRef<ViewShot>(null);
   const layoutDone = useRef(false);
   const imageDone  = useRef(false);
+  const mapaDone   = useRef(false);
+  const capturada  = useRef(false);
 
   // Tamaño real de la foto (con su orientación) antes de armar el lienzo.
   const [tam, setTam] = useState<{ ancho: number; alto: number } | null>(null);
@@ -44,8 +46,12 @@ export default function WatermarkProcessor({ photoUri, marca, onCapture }: Props
   }, [photoUri]);
 
   // ✅ Captura solo cuando AMBOS están listos
-  const intentarCaptura = async () => {
+  const intentarCaptura = async (forzar = false) => {
+    if (capturada.current) return;
     if (!layoutDone.current || !imageDone.current) return;
+    // Si las teselas del mini mapa no cargan, igual se captura (sin bloquear la foto).
+    if (!mapaDone.current && !forzar) return;
+    capturada.current = true;
     try {
       const uri = await shotRef.current?.capture?.();
       if (uri) onCapture(uri);
@@ -61,8 +67,15 @@ export default function WatermarkProcessor({ photoUri, marca, onCapture }: Props
 
   const handleImageLoad = () => {
     imageDone.current = true;
-    setTimeout(intentarCaptura, 400); // espera que renderice
+    setTimeout(() => intentarCaptura(), 400); // espera que renderice
+    setTimeout(() => intentarCaptura(true), 3000);
   };
+
+  const handleMapaListo = React.useCallback(() => {
+    mapaDone.current = true;
+    if (imageDone.current) setTimeout(() => intentarCaptura(), 250);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!tam) return null;
 
@@ -86,7 +99,7 @@ export default function WatermarkProcessor({ photoUri, marca, onCapture }: Props
 
         {/* La escala toma el lado corto: en vertical (1080 de ancho) es 1; en
             horizontal (1440×1080) también, y la marca no queda gigante. */}
-        <MarcaAgua marca={marca} escala={Math.min(tam.ancho, tam.alto) / 1080} />
+        <MarcaAgua marca={marca} escala={Math.min(tam.ancho, tam.alto) / 1080} onMapaListo={handleMapaListo} />
       </View>
     </ViewShot>
   );

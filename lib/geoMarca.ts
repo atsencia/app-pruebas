@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import * as Location from "expo-location";
 import BrujulaCamara from "@/modules/brujula-camara";
+import type { MapaMarca } from "./teselas";
+import { miniMapaPara } from "./miniMapa";
 
 export interface MarcaGeo {
   latitud:   number | null;
@@ -12,6 +14,8 @@ export interface MarcaGeo {
   rumbo:     number | null;   // 0–360°, hacia donde apunta la cámara
   fecha:     string;          // ISO del momento del disparo (o de la carga)
   origen:    "camara" | "galeria";
+  /** Mini mapa (teselas ya en caché) del punto; null = sin círculo. */
+  mapa?:     MapaMarca | null;
 }
 
 const dos = (n: number) => String(n).padStart(2, "0");
@@ -99,6 +103,7 @@ export const marcaDelMomento = (
   rumbo,
   fecha:     new Date().toISOString(),
   origen:    "camara",
+  mapa:      miniMapaPara(pos?.coords.latitude ?? null, pos?.coords.longitude ?? null),
 });
 
 // ── Fotos de galería: lo que traiga el EXIF ────────────────────────────
@@ -139,5 +144,36 @@ export function marcaDesdeExif(exif: Record<string, any> | null | undefined): Ma
     rumbo:     valida && rumbo !== null ? rumbo : null,
     fecha:     fechaExif(exif?.DateTimeOriginal ?? exif?.DateTime) ?? new Date().toISOString(),
     origen:    "galeria",
+    // Solo si ese sitio ya está en caché (p. ej. la foto se tomó con la cámara del celular ahí mismo).
+    mapa:      valida ? miniMapaPara(lat, lon) : null,
   };
 }
+
+/**
+ * Marca para un video recién grabado con la cámara del sistema: la posición
+ * actual (el gestor sigue en el sitio), el rumbo si la brújula está corriendo,
+ * y la fecha de inicio de la grabación.
+ */
+export async function marcaParaVideo(duracionMs: number | null): Promise<MarcaGeo> {
+  const inicio = new Date(Date.now() - (duracionMs ?? 0)).toISOString();
+  let pos: Location.LocationObject | null = null;
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status === "granted") {
+      pos = await Location.getLastKnownPositionAsync({ maxAge: 2 * 60_000 });
+      if (!pos) {
+        pos = await Promise.race([
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+          new Promise<null>((r) => setTimeout(() => r(null), 8000)),
+        ]);
+      }
+    }
+  } catch {
+    pos = null;
+  }
+  return { ...marcaDelMomento(pos, BrujulaCamara?.rumboActual() ?? null), fecha: inicio };
+}
+
+/** Video de galería o Drive: sin GPS (no se lee la metadata del archivo). */
+export const marcaVideoGaleria = (): MarcaGeo => ({ ...marcaDesdeExif(null), origen: "galeria" });
+
