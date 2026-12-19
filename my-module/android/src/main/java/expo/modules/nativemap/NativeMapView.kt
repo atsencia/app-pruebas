@@ -49,8 +49,10 @@ class NativeMapView(
     }
 
     fun setInitialLocation(lat: Double, lng: Double) {
-        mapView.controller.setCenter(
-            org.osmdroid.util.GeoPoint(lat, lng)
-        )
+        mapView.setCenter(lat, lng)
     }
+
+    fun setLotes(json: String?) = mapView.setLotes(json)
+
+    fun setLoteActivo(id: Int?) = mapView.setLoteActivo(id)
 }

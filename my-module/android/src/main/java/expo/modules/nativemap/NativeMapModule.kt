@@ -17,6 +17,16 @@ class NativeMapModule : Module() {
                     view.setInitialLocation(lat, lng)
                 }
             }
+
+            // Lotes del proyecto (lib/predios.ts) como JSON.
+            Prop("lotes") { view: NativeMapView, json: String? ->
+                view.setLotes(json)
+            }
+
+            // Id del lote donde está el punto, para resaltarlo (-1 = ninguno).
+            Prop("loteActivo") { view: NativeMapView, id: Int? ->
+                view.setLoteActivo(if (id == null || id < 0) null else id)
+            }
         }
     }
 }

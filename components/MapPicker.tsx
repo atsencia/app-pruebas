@@ -1,11 +1,14 @@
-﻿import React, { useEffect, useState } from "react";
+﻿import React, { useRef, useState } from "react";
 import {
   View, Text, StyleSheet,
-  Modal, TouchableOpacity, Platform,
+  Modal, TouchableOpacity, Platform, ActivityIndicator,
 } from "react-native";
+import * as Location from "expo-location";
+import { predioEn, etiquetaPredio, PREDIOS_MAPA_JSON } from "@/lib/predios";
 import { Feather } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import NativeOsmMap from "./MapPicker_OFF/NativeOsmMap";
+import MapaPreview from "./MapaPreview";
 import { StatusBar } from "react-native"; // agregar al import
 
 
@@ -20,7 +23,44 @@ interface Props {
 export default function MapPicker({ latitud, longitud, onLocationChange }: Props) {
   const [modalVisible, setModalVisible] = useState(false);
   const [pendingCoords, setPendingCoords] = useState<{ lat: number; lng: number } | null>(null);
+  // Hacia dónde mover el mapa: solo al abrir y cuando llega el GPS. Antes se le
+  // pasaba el punto tocado y el mapa se recentraba con cada toque.
+  const [centro, setCentro] = useState<{ lat: number; lng: number } | undefined>(undefined);
+  const [buscandoGps, setBuscandoGps] = useState(false);
+  const [avisoGps, setAvisoGps] = useState<string | null>(null);
+  // Si el gestor ya tocó el mapa, el GPS que llegue tarde no le mueve el punto.
+  const tocado = useRef(false);
+  const apertura = useRef(0);
 
+  // Sin punto guardado: se marca de una vez dónde está el gestor (como en la
+  // foto). Con "Confirmar" queda guardado; si el GPS se equivoca, se toca el
+  // mapa para corregirlo.
+  const ubicarConGps = async () => {
+    const yo = ++apertura.current;
+    setBuscandoGps(true);
+    setAvisoGps(null);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") { setAvisoGps("Sin permiso de ubicación: toca el mapa para marcar el punto."); return; }
+      const poner = (lat: number, lng: number) => {
+        if (yo !== apertura.current || tocado.current) return;
+        setPendingCoords({ lat, lng });
+        setCentro({ lat, lng });
+      };
+      // La última conocida sale al instante; luego se afina con una lectura nueva.
+      const ultima = await Location.getLastKnownPositionAsync({ maxAge: 60_000 });
+      if (ultima) poner(ultima.coords.latitude, ultima.coords.longitude);
+      const actual = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      poner(actual.coords.latitude, actual.coords.longitude);
+      if (actual.coords.accuracy && actual.coords.accuracy > 30 && yo === apertura.current && !tocado.current) {
+        setAvisoGps(`GPS con precisión de ±${Math.round(actual.coords.accuracy)} m: revisa que el punto esté en el predio.`);
+      }
+    } catch {
+      if (yo === apertura.current) setAvisoGps("No se pudo leer el GPS: toca el mapa para marcar el punto.");
+    } finally {
+      if (yo === apertura.current) setBuscandoGps(false);
+    }
+  };
 
   const handleConfirm = () => {
     if (pendingCoords) {
@@ -30,17 +70,23 @@ export default function MapPicker({ latitud, longitud, onLocationChange }: Props
   };
 
   const handleOpen = () => {
-    setPendingCoords(
-      latitud !== null && longitud !== null
-        ? { lat: latitud, lng: longitud }
-        : null
-    );
+    tocado.current = false;
+    setAvisoGps(null);
+    const guardado = latitud !== null && longitud !== null ? { lat: latitud, lng: longitud } : null;
+    setPendingCoords(guardado);
+    setCentro(guardado ?? undefined);
     setModalVisible(true);
+    if (!guardado) ubicarConGps();
+    else { apertura.current++; setBuscandoGps(false); }
   };
+
+  const cerrar = () => { apertura.current++; setModalVisible(false); };
 
   const displayCoords = pendingCoords ?? (
     latitud !== null && longitud !== null ? { lat: latitud, lng: longitud } : null
   );
+  const predio = displayCoords ? predioEn(displayCoords.lat, displayCoords.lng) : null;
+  const predioGuardado = latitud !== null && longitud !== null ? predioEn(latitud, longitud) : null;
 
   return (
     <View style={styles.container}>
@@ -55,6 +101,11 @@ export default function MapPicker({ latitud, longitud, onLocationChange }: Props
         </Text>
         <Feather name="chevron-right" size={16} color={C.textSecondary} />
       </TouchableOpacity>
+
+      {/* Recuadro con el mapa del punto guardado */}
+      {latitud !== null && longitud !== null && (
+        <MapaPreview latitud={latitud} longitud={longitud} onPress={handleOpen} />
+      )}
 
       {/* Coordenadas actuales (cuando ya hay una seleccionada) */}
       {latitud !== null && longitud !== null && (
@@ -71,19 +122,25 @@ export default function MapPicker({ latitud, longitud, onLocationChange }: Props
         </View>
       )}
 
+      {predioGuardado && (
+        <Text style={styles.predioGuardado}>
+          {etiquetaPredio(predioGuardado)} · {predioGuardado.dir}
+        </Text>
+      )}
+
       {/* Modal con el mapa */}
       <Modal
         visible={modalVisible}
         animationType="slide"
         presentationStyle="pageSheet"   // iOS: sheet desde abajo
         statusBarTranslucent={false} 
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={cerrar}
       >
         <View style={styles.modalContainer}>
 
           {/* Header */}
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.headerBtn}>
+            <TouchableOpacity onPress={cerrar} style={styles.headerBtn}>
               <Feather name="x" size={20} color={C.textSecondary} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Seleccionar ubicación</Text>
@@ -101,20 +158,30 @@ export default function MapPicker({ latitud, longitud, onLocationChange }: Props
           {/* Hint */}
           <View style={styles.hintBar}>
             <Feather name="info" size={13} color={C.textSecondary} />
-            <Text style={styles.hintText}>Toca el mapa para colocar el marcador</Text>
+            <Text style={styles.hintText}>
+              {buscandoGps ? "Buscando tu ubicación…"
+                : pendingCoords ? "Toca el mapa para corregir el punto, luego Confirmar"
+                : "Toca el mapa para colocar el marcador"}
+            </Text>
+            {buscandoGps && <ActivityIndicator size="small" color={C.primary} />}
           </View>
+          {avisoGps && (
+            <View style={[styles.hintBar, styles.avisoBar]}>
+              <Feather name="alert-triangle" size={13} color="#9A6700" />
+              <Text style={[styles.hintText, { color: "#9A6700" }]}>{avisoGps}</Text>
+            </View>
+          )}
 
           {/* Mapa nativo — ocupa todo el espacio restante */}
           <NativeOsmMap
   style={styles.fullMap}
-  initialLocation={
-    displayCoords
-      ? { lat: displayCoords.lat, lng: displayCoords.lng }
-      : undefined
-  }
+  initialLocation={centro}
+  lotes={PREDIOS_MAPA_JSON}
+  loteActivo={predio?.id ?? -1}
   onOsmLocationSelected={(e) => {
     const { lat, lng } = e.nativeEvent;
-    console.log('COORDS:', lat, lng);
+    tocado.current = true;
+    setAvisoGps(null);
     setPendingCoords({ lat, lng });
   }}
 />
@@ -122,10 +189,26 @@ export default function MapPicker({ latitud, longitud, onLocationChange }: Props
           {/* Preview de coordenadas dentro del modal */}
           {displayCoords && (
             <View style={styles.floatingCoords}>
-              <Feather name="map-pin" size={13} color={C.primary} />
-              <Text style={styles.floatingText}>
-                {displayCoords.lat.toFixed(6)}, {displayCoords.lng.toFixed(6)}
-              </Text>
+              {predio ? (
+                <>
+                  <Text style={styles.floatingTitulo}>{etiquetaPredio(predio)}</Text>
+                  <Text style={styles.floatingText}>
+                    {predio.dir}{predio.edificio ? ` · ${predio.edificio}` : ""}
+                  </Text>
+                  <Text style={styles.floatingSub}>
+                    {predio.barrio} · Cuadrilla {predio.cuadrilla}
+                    {predio.unidades > 1 ? ` · ${predio.unidades} predios catastrales` : ""}
+                  </Text>
+                </>
+              ) : (
+                <Text style={styles.floatingSub}>Fuera de los lotes del proyecto</Text>
+              )}
+              <View style={styles.floatingFila}>
+                <Feather name="map-pin" size={12} color={C.primary} />
+                <Text style={styles.floatingSub}>
+                  {displayCoords.lat.toFixed(6)}, {displayCoords.lng.toFixed(6)}
+                </Text>
+              </View>
             </View>
           )}
 
@@ -248,17 +331,27 @@ modalHeader: {
   },
 
   /* Coordenadas flotantes sobre el mapa */
+  predioGuardado: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    color: C.text,
+    textAlign: "center",
+  },
+  avisoBar: { backgroundColor: "#FFF8E1" },
+  floatingTitulo: { fontSize: 14, fontFamily: "Inter_700Bold", color: C.text, textAlign: "center" },
+  floatingSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: C.textSecondary, textAlign: "center" },
+  floatingFila: { flexDirection: "row", alignItems: "center", gap: 4, justifyContent: "center" },
   floatingCoords: {
-    flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 3,
     position: "absolute",
     bottom: 32,
-    alignSelf: "center",
+    left: 16,
+    right: 16,
     backgroundColor: "rgba(255,255,255,0.95)",
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingVertical: 10,
+    borderRadius: 16,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
