@@ -13,6 +13,7 @@ import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyb
 import { Feather } from '@expo/vector-icons';
 import Colors from '@/constants/colors';
 import ToggleField from '@/components/ToggleField';
+import { OCULTOS } from '@/constants/camposOcultos';
 
 const C = Colors.light;
 
@@ -53,7 +54,7 @@ const GRUPOS: { titulo: string; campos: Def[] }[] = [
     { key: 'longitudFrenteYFondo', label: 'Frente x fondo',         tipo: 'text' },
     { key: 'numeroPisos',          label: 'No. de pisos',           tipo: 'num', max: 2 },
     { key: 'estrato',              label: 'Estrato',                tipo: 'num', max: 1 },
-    { key: 'anioConstruccion',     label: 'Año de construcción',    tipo: 'num', max: 4 },
+    ...(OCULTOS.anioConstruccion ? [] : [{ key: 'anioConstruccion', label: 'Año de construcción', tipo: 'num', max: 4 } as Def]),
     { key: 'estaOcupada',          label: '¿Está ocupada actualmente?', tipo: 'bool' },
   ]},
   { titulo: 'Servicios públicos', campos: [

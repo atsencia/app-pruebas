@@ -37,6 +37,7 @@ import { generarIDUnico, firmasPersonalSitio } from '@/services/FtpuploadService
 import PersonalSitioSection, { PERSONAL_SITIO_VACIO, PersonalSitio, faltantesPersonalSitio } from '@/components/PersonalSitioSection';
 import { completarContactoCuadrilla } from '@/services/cuadrillas';
 import VistaPreviaActa from '@/components/VistaPreviaActa';
+import { OCULTOS } from '@/constants/camposOcultos';
 import { precargarPlantillaActa } from '@/services/plantillaActa';
 import QueueStatusBar from '@/components/QueueStatusBar';
 import LoteMovistarArena from '@/components/LoteMovistarArena';
@@ -715,7 +716,7 @@ export default function FormScreen() {
   const bottomPadding = Platform.OS === "web" ? Math.max(insets.bottom, 34) : insets.bottom;
 
   const pisos            = parseInt(form.numeroPisos, 10);
-  const showVerticalidad = !isNaN(pisos) && pisos >= 4;
+  const showVerticalidad = !OCULTOS.verticalidad && !isNaN(pisos) && pisos >= 4;
   const esZona    = form.tipoRegistro === 'zona_proyecto';
   const esMadre   = form.tipoRegistro === 'acta_madre';
   const esNormal  = form.tipoRegistro === 'normal';
@@ -825,7 +826,7 @@ export default function FormScreen() {
     longitudFrenteYFondo: form.longitudFrenteYFondo,
     numeroPisos:          form.numeroPisos,
     estrato:              form.estrato,
-    anioConstruccion:     form.anioConstruccion,
+    anioConstruccion:     OCULTOS.anioConstruccion ? "" : form.anioConstruccion,
     estaOcupada:          form.estaOcupada,
     servicioAgua:           form.servicioAgua           || "No Aplica",
     servicioAlcantarillado: form.servicioAlcantarillado || "No Aplica",
@@ -862,7 +863,7 @@ export default function FormScreen() {
     estadoFachada:  form.estadoFachada,
     verticalidad:      showVerticalidad ? form.verticalidad : null,
     verticalidadNotas: form.verticalidadNotas,
-    planTopografico:          form.planTopografico,
+    planTopografico:          OCULTOS.planTopografico ? undefined : form.planTopografico,
     observacionesProfesional: form.observacionesProfesional,
     firmaPropietario: {
       nombre: (form.nombre    ?? "").trim(),
@@ -1422,6 +1423,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               </Field>
             </View>
           </View>
+          {!OCULTOS.anioConstruccion && (
           <View style={styles.row}>
             <View style={styles.rowHalf}>
               <Field label="Año construcción">
@@ -1430,6 +1432,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               </Field>
             </View>
           </View>
+          )}
           <View style={styles.divider} />
           <ToggleField label="¿Está ocupada actualmente?" value={form.estaOcupada} onChange={(v) => set("estaOcupada", v)} />
         </Section>
@@ -1653,12 +1656,14 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
         {/* 10. DOCUMENTACIÓN ADICIONAL */}
        
 <Section icon="file-text" title="Documentación Adicional">
+  {!OCULTOS.planTopografico && (
   <ToggleField
     label="Plano de ubicación topográfica radicado"
     description="Incluye predios, vías y demás zonas involucradas en la actividad."
     value={form.planTopografico}
     onChange={(v) => set("planTopografico", v)}
   />
+  )}
 
   {!esZona && (
     <>
