@@ -21,7 +21,8 @@ import Colors from "@/constants/colors";
 import MarcaVideo from "@/modules/marca-video";
 import MarcaVideoProcessor from "./MarcaVideoProcessor";
 import VideoPreviewModal from "./VideoPreviewModal";
-import { MarcaGeo, marcaParaVideo, marcaVideoGaleria } from "@/lib/geoMarca";
+import CamaraConMarca from "./CamaraConMarca";
+import { MarcaGeo, marcaVideoGaleria } from "@/lib/geoMarca";
 
 const C = Colors.light;
 
@@ -79,7 +80,6 @@ function formatDuration(ms: number | null): string {
 }
 
 export default function VideoPickerSection({ videos, onVideosChange, onVerVideo }: Props) {
-  const [cameraPermission, requestCameraPermission] = ImagePicker.useCameraPermissions();
   const [mediaPermission, requestMediaPermission] = ImagePicker.useMediaLibraryPermissions();
 
   // Siempre refleja el último `videos` recibido por props, para poder
@@ -89,6 +89,7 @@ export default function VideoPickerSection({ videos, onVideosChange, onVerVideo 
   React.useEffect(() => { videosRef.current = videos; }, [videos]);
 
   const [viendo, setViendo] = React.useState<VideoItem | null>(null);
+  const [camaraAbierta, setCamaraAbierta] = React.useState(false);
   const [miniaturaRota, setMiniaturaRota] = React.useState<Record<string, boolean>>({});
 
   // Videos locales que llegaron sin miniatura (borradores viejos, o se vació
@@ -219,37 +220,23 @@ export default function VideoPickerSection({ videos, onVideosChange, onVerVideo 
     }
   };
 
-  const pickFromCamera = async () => {
-    if (!cameraPermission?.granted) {
-      const r = await requestCameraPermission();
-      if (!r.granted) {
-        Alert.alert("Permiso requerido", "Se necesita la cámara.");
-        return;
-      }
-    }
+  // Cámara propia con la marca en vivo (la del sistema no deja dibujar encima).
+  const pickFromCamera = () => setCamaraAbierta(true);
 
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Videos,
-      allowsEditing: false,
-      quality: 0.8,
-      videoMaxDuration: 300,
-    });
-
-    if (!result.canceled && result.assets?.[0]) {
-      const asset = result.assets[0];
-      const nuevo: VideoItem = {
-        uri: asset.uri,
-        thumbnail: null,
-        duration: asset.duration ?? null,
-        filename: asset.fileName ?? `video_${Date.now()}.mp4`,
-        procesando: true,
-      };
-
-      onVideosChange([...videos, nuevo]);
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      // Dónde y cuándo se grabó: posición actual y hora de inicio.
-      comprimirYReemplazar(nuevo.uri, await marcaParaVideo(asset.duration ?? null));
-    }
+  const alGrabar = async (uri: string, marca: MarcaGeo, duracionMs: number) => {
+    // La del archivo; el cronómetro incluye lo que tarda en guardar.
+    const real = await MarcaVideo?.dimensiones(uri).then((d) => d.duracionMs).catch(() => 0);
+    const nuevo: VideoItem = {
+      uri,
+      thumbnail: null,
+      duration: real || duracionMs,
+      filename: `video_${Date.now()}.mp4`,
+      procesando: true,
+    };
+    onVideosChange([...videosRef.current, nuevo]);
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    // Dónde y cuándo empezó la grabación: lo mismo que se veía en pantalla.
+    comprimirYReemplazar(nuevo.uri, marca);
   };
 
   // Picker nativo de archivos — en Android muestra Google Drive (y cualquier
@@ -424,6 +411,13 @@ export default function VideoPickerSection({ videos, onVideosChange, onVerVideo 
           </View>
         </Pressable>
       )}
+
+      <CamaraConMarca
+        visible={camaraAbierta}
+        modo="video"
+        onVideo={alGrabar}
+        onCerrar={() => setCamaraAbierta(false)}
+      />
 
       {!onVerVideo && <VideoPreviewModal
         uri={viendo?.uri ?? null}

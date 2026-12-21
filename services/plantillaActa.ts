@@ -3,6 +3,7 @@
 // actualiza cada vez que hay conexión, así el formato es siempre el del panel.
 import * as FileSystem from "expo-file-system/legacy";
 import { API_BASE } from "@/constants/api";
+import { esFirmaATrazos, trazosASvg } from "@/lib/firmaSvg";
 
 const DIR = `${FileSystem.documentDirectory}plantilla_acta/`;
 const HTML = `${DIR}acta.html`;
@@ -55,6 +56,24 @@ export async function obtenerPlantillaActa(): Promise<{ html: string; js: string
 export const precargarPlantillaActa = () => { obtenerPlantillaActa().catch(() => {}); };
 
 /**
+ * Las firmas con el dedo se guardan como trazos ("M10,20 L11,22|M…"): al
+ * subir se convierten en .svg, pero la vista previa recibía los trazos crudos
+ * como src de <img> y no se veían. Aquí se pasan a data URI SVG, en todo el
+ * objeto (dueño, personal en sitio, asistente…).
+ */
+export function firmasATrazosComoImagen<T>(v: T): T {
+  if (esFirmaATrazos(v)) {
+    const svg = trazosASvg(v);
+    return (svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : v) as T;
+  }
+  if (Array.isArray(v)) return v.map(firmasATrazosComoImagen) as T;
+  if (v && typeof v === "object") {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, firmasATrazosComoImagen(x)])) as T;
+  }
+  return v;
+}
+
+/**
  * Arma el HTML de la vista previa: la plantilla del backend con los datos
  * del formulario en lugar de pedirlos a la API. Se intercepta el fetch de
  * acta_data.js a /api/registros/<id>/acta y se responde con `datosActa`
@@ -62,7 +81,7 @@ export const precargarPlantillaActa = () => { obtenerPlantillaActa().catch(() =>
  */
 export function armarHtmlVistaPrevia(plantilla: { html: string; js: string }, datosActa: object): string {
   // </script> dentro del JSON cerraría la etiqueta antes de tiempo.
-  const json = JSON.stringify(datosActa).replace(/</g, "\\u003c");
+  const json = JSON.stringify(firmasATrazosComoImagen(datosActa)).replace(/</g, "\\u003c");
   const shim = `<script>
 (function () {
   // acta.html lee ?id= de la URL; en la vista previa no hay URL.

@@ -3,11 +3,15 @@
 // entrega junto con la foto; WatermarkProcessor lo quema igual en la imagen.
 //
 // Se queda abierta para tomar varias seguidas; "Listo" la cierra.
-import React, { useRef, useState } from "react";
+//
+// modo "video" (dic 2026): graba con la marca en vivo encima (antes se abría
+// la cámara del sistema y no se veía). Al terminar entrega el video y la
+// marca del inicio; MarcaVideo la quema después en todos los cuadros.
+import React, { useEffect, useRef, useState } from "react";
 import {
   Modal, View, Text, Pressable, StyleSheet, ActivityIndicator, useWindowDimensions, Image,
 } from "react-native";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,12 +23,34 @@ interface Props {
   visible: boolean;
   /** Cuántas fotos más caben (undefined = sin límite). */
   restantes?: number;
-  onFoto: (uri: string, marca: MarcaGeo) => void;
+  onFoto?: (uri: string, marca: MarcaGeo) => void;
   onCerrar: () => void;
+  modo?: "foto" | "video";
+  /** modo video: el video grabado, la marca del momento en que empezó y su duración. */
+  onVideo?: (uri: string, marca: MarcaGeo, duracionMs: number) => void;
 }
 
-export default function CamaraConMarca({ visible, restantes, onFoto, onCerrar }: Props) {
+const MAX_SEGUNDOS_VIDEO = 300;
+
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+export default function CamaraConMarca({ visible, restantes, onFoto, onCerrar, modo = "foto", onVideo }: Props) {
+  const esVideo = modo === "video";
   const [permiso, pedirPermiso] = useCameraPermissions();
+  const [permisoMic, pedirPermisoMic] = useMicrophonePermissions();
+  const [grabando, setGrabando] = useState(false);
+  const [segundos, setSegundos] = useState(0);
+  // Sin permiso de micrófono se graba sin audio en vez de no grabar.
+  useEffect(() => {
+    if (visible && esVideo && permisoMic && !permisoMic.granted && permisoMic.canAskAgain) pedirPermisoMic();
+  }, [visible, esVideo, permisoMic, pedirPermisoMic]);
+  useEffect(() => {
+    if (!grabando) return;
+    setSegundos(0);
+    const t0 = Date.now();
+    const id = setInterval(() => setSegundos(Math.floor((Date.now() - t0) / 1000)), 500);
+    return () => clearInterval(id);
+  }, [grabando]);
   const camRef = useRef<CameraView>(null);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -35,13 +61,18 @@ export default function CamaraConMarca({ visible, restantes, onFoto, onCerrar }:
   const [tomadas, setTomadas] = useState<string[]>([]);
   const [linterna, setLinterna] = useState(false);
 
-  // Vista previa en 3:4, igual que la foto: así la marca queda en el mismo
-  // sitio que en la imagen final.
-  const anchoPrev = width;
-  const altoPrev = Math.round(width * 4 / 3);
+  // Vista previa en 3:4 (foto) o 16:9 (video), igual que el archivo final:
+  // así la marca queda en el mismo sitio que en la imagen o el video.
+  // Cabe en el espacio entre las barras: en tablets (o pantallas bajas) el
+  // 16:9 vertical a todo el ancho se salía y la marca quedaba fuera de vista.
+  const [altoDisp, setAltoDisp] = useState(0);
+  const proporcion = esVideo ? 16 / 9 : 4 / 3;
+  const anchoPrev = altoDisp > 0 ? Math.min(width, Math.floor(altoDisp / proporcion)) : width;
+  const altoPrev = Math.round(anchoPrev * proporcion);
   const sinCupo = restantes !== undefined && tomadas.length >= restantes;
 
   const cerrar = () => {
+    if (grabando) camRef.current?.stopRecording();
     setTomadas([]);
     setLinterna(false);
     onCerrar();
@@ -56,12 +87,35 @@ export default function CamaraConMarca({ visible, restantes, onFoto, onCerrar }:
       const foto = await camRef.current.takePictureAsync({ quality: 0.8, skipProcessing: false });
       if (foto?.uri) {
         setTomadas((t) => [...t, foto.uri]);
-        onFoto(foto.uri, marca);
+        onFoto?.(foto.uri, marca);
       }
     } catch (e) {
       console.warn("CamaraConMarca:", e);
     } finally {
       setDisparando(false);
+    }
+  };
+
+  // Primer toque empieza, segundo toque para. La promesa de recordAsync se
+  // resuelve al parar (o al llegar al máximo).
+  const grabar = async () => {
+    if (!camRef.current) return;
+    if (grabando) { camRef.current.stopRecording(); return; }
+    const marca = marcaDelMomento(pos, rumbo);
+    const t0 = Date.now();
+    setGrabando(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      const video = await camRef.current.recordAsync({ maxDuration: MAX_SEGUNDOS_VIDEO });
+      if (video?.uri) {
+        onVideo?.(video.uri, marca, Date.now() - t0);
+        setLinterna(false);
+        onCerrar();
+      }
+    } catch (e) {
+      console.warn("CamaraConMarca (video):", e);
+    } finally {
+      setGrabando(false);
     }
   };
 
@@ -84,9 +138,12 @@ export default function CamaraConMarca({ visible, restantes, onFoto, onCerrar }:
           ref={camRef}
           style={StyleSheet.absoluteFill}
           facing="back"
-          ratio="4:3"
+          ratio={esVideo ? "16:9" : "4:3"}
+          mode={esVideo ? "video" : "picture"}
+          videoQuality="1080p"
+          mute={esVideo && !permisoMic?.granted}
           enableTorch={linterna}
-          animateShutter
+          animateShutter={!esVideo}
         />
         <MarcaAgua
           marca={marcaDelMomento(pos, rumbo)}
@@ -104,9 +161,10 @@ export default function CamaraConMarca({ visible, restantes, onFoto, onCerrar }:
           <Pressable onPress={cerrar} hitSlop={12} accessibilityRole="button" accessibilityLabel="Cerrar cámara">
             <Feather name="x" size={26} color="#fff" />
           </Pressable>
-          <Text style={styles.contador}>
-            {tomadas.length > 0 ? `${tomadas.length} foto${tomadas.length === 1 ? "" : "s"}` : ""}
-            {restantes !== undefined ? `  (máx. ${restantes})` : ""}
+          <Text style={[styles.contador, grabando && styles.grabandoTxt]}>
+            {esVideo ? (grabando ? `● ${mmss(segundos)} / ${mmss(MAX_SEGUNDOS_VIDEO)}` : "Video") : null}
+            {!esVideo && tomadas.length > 0 ? `${tomadas.length} foto${tomadas.length === 1 ? "" : "s"}` : ""}
+            {!esVideo && restantes !== undefined ? `  (máx. ${restantes})` : ""}
           </Text>
           <Pressable onPress={() => setLinterna((l) => !l)} hitSlop={12}
             accessibilityRole="button" accessibilityLabel={linterna ? "Apagar linterna" : "Encender linterna"}>
@@ -114,7 +172,9 @@ export default function CamaraConMarca({ visible, restantes, onFoto, onCerrar }:
           </Pressable>
         </View>
 
-        <View style={styles.centro}>{contenido()}</View>
+        <View style={styles.centro} onLayout={(e) => setAltoDisp(e.nativeEvent.layout.height)}>
+          {contenido()}
+        </View>
 
         <View style={[styles.barraInf, { paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.lado}>
@@ -122,19 +182,33 @@ export default function CamaraConMarca({ visible, restantes, onFoto, onCerrar }:
               <Image source={{ uri: tomadas[tomadas.length - 1] }} style={styles.miniatura} />
             )}
           </View>
-          <Pressable
-            onPress={disparar}
-            disabled={disparando || sinCupo || !permiso?.granted}
-            style={({ pressed }) => [styles.obturador, (pressed || disparando) && { opacity: 0.6 }, sinCupo && { opacity: 0.3 }]}
-            accessibilityRole="button"
-            accessibilityLabel="Tomar foto"
-          >
-            <View style={styles.obturadorIn} />
-          </Pressable>
-          <View style={styles.lado}>
-            <Pressable onPress={cerrar} style={styles.btnListo} accessibilityRole="button">
-              <Text style={styles.btnListoTxt}>Listo</Text>
+          {esVideo ? (
+            <Pressable
+              onPress={grabar}
+              disabled={!permiso?.granted}
+              style={({ pressed }) => [styles.obturador, pressed && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              accessibilityLabel={grabando ? "Detener grabación" : "Grabar video"}
+            >
+              <View style={grabando ? styles.detenerIn : styles.grabarIn} />
             </Pressable>
+          ) : (
+            <Pressable
+              onPress={disparar}
+              disabled={disparando || sinCupo || !permiso?.granted}
+              style={({ pressed }) => [styles.obturador, (pressed || disparando) && { opacity: 0.6 }, sinCupo && { opacity: 0.3 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Tomar foto"
+            >
+              <View style={styles.obturadorIn} />
+            </Pressable>
+          )}
+          <View style={styles.lado}>
+            {!esVideo && (
+              <Pressable onPress={cerrar} style={styles.btnListo} accessibilityRole="button">
+                <Text style={styles.btnListoTxt}>Listo</Text>
+              </Pressable>
+            )}
           </View>
         </View>
       </View>
@@ -161,6 +235,9 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   obturadorIn: { width: 60, height: 60, borderRadius: 30, backgroundColor: "#fff" },
+  grabarIn: { width: 60, height: 60, borderRadius: 30, backgroundColor: "#E5322D" },
+  detenerIn: { width: 30, height: 30, borderRadius: 6, backgroundColor: "#E5322D" },
+  grabandoTxt: { color: "#FF6B66" },
   btnListo: { backgroundColor: "#BAF486", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999 },
   btnListoTxt: { color: "#161616", fontSize: 15, fontFamily: "Inter_600SemiBold" },
   sinPermiso: { alignItems: "center", gap: 14, padding: 32 },
