@@ -421,6 +421,8 @@ export default function FormScreen() {
       const [modalTemplateVisible, setModalTemplateVisible]   = useState(false);
       const [borradorActivoId,     setBorradorActivoId]       = useState<string | null>(null);
       const [vistaPreviaVisible,   setVistaPreviaVisible]     = useState(false);
+      // "videos": abierta desde "Ver video" (sin el check, baja a los videos).
+      const [vistaPreviaModo,      setVistaPreviaModo]        = useState<"revision" | "videos">("revision");
       const [datosVistaPrevia,     setDatosVistaPrevia]       = useState<object | null>(null);
 
   // Borradores y formularios anteriores a dic 2026 no traen personalSitio.
@@ -967,7 +969,7 @@ export default function FormScreen() {
 
   // ── Vista previa del acta ───────────────────
   // Misma forma que GET /api/registros/:uuid/acta, con archivos locales.
-  const abrirVistaPrevia = () => {
+  const abrirVistaPrevia = (modo: "revision" | "videos" = "revision") => {
     const d = buildDatos();
     const media = (lista: { uri: string; descripcion?: string }[]) =>
       lista.map((x) => ({ url: x.uri, descripcion: x.descripcion ?? "" }));
@@ -997,6 +999,7 @@ export default function FormScreen() {
         documentos: documentosAdicionales.map((doc) => ({ url: doc.uri, nombre: doc.nombre, descripcion: doc.descripcion })),
       },
     });
+    setVistaPreviaModo(modo);
     setVistaPreviaVisible(true);
   };
 
@@ -1771,7 +1774,11 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
         {/* 12. VIDEOS */}
 { !esMadre &&(
           <Section icon="video" title="Videos">
-          <VideoPickerSection videos={form.videos} onVideosChange={(videos) => set("videos", videos)} />
+          <VideoPickerSection
+            videos={form.videos}
+            onVideosChange={(videos) => set("videos", videos)}
+            onVerVideo={() => abrirVistaPrevia("videos")}
+          />
         </Section>
 )}
 
@@ -1849,7 +1856,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           {!esMadre && (<>
           <Pressable
             style={({ pressed }) => [styles.vistaPreviaBtn, pressed && { opacity: 0.8 }]}
-            onPress={abrirVistaPrevia}
+            onPress={() => abrirVistaPrevia("revision")}
             accessibilityRole="button"
           >
             <Feather name="eye" size={18} color={T.primary} />
@@ -2150,6 +2157,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
         visible={vistaPreviaVisible}
         datosActa={datosVistaPrevia}
         yaRevisado={!!form.revisionPropietario}
+        irA={vistaPreviaModo === "videos" ? "videos" : undefined}
         onCerrar={() => setVistaPreviaVisible(false)}
         onRevisado={() => set("revisionPropietario", { fecha: new Date().toISOString() })}
       />

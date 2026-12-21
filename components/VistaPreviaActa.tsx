@@ -17,9 +17,25 @@ interface Props {
   yaRevisado: boolean;
   onCerrar: () => void;
   onRevisado: () => void;
+  /** "videos": abierta desde "Ver video": sin el Check del Propietario y
+   *  bajando sola hasta la sección de videos. */
+  irA?: "videos";
 }
 
-export default function VistaPreviaActa({ visible, datosActa, yaRevisado, onCerrar, onRevisado }: Props) {
+// Espera a que acta_data.js pinte los videos (llegan por el fetch simulado) y
+// baja hasta la sección. Reintenta unos segundos por si la página tarda.
+const JS_IR_A_VIDEOS = `(function () {
+  var intentos = 0;
+  function ir() {
+    var el = document.getElementById("modulo-video");
+    var listo = el && document.querySelector("#video-grid .video-card, #video-grid video");
+    if (listo || (el && intentos > 15)) { el.scrollIntoView({ block: "start" }); return; }
+    if (intentos++ < 40) setTimeout(ir, 150);
+  }
+  ir();
+})(); true;`;
+
+export default function VistaPreviaActa({ visible, datosActa, yaRevisado, onCerrar, onRevisado, irA }: Props) {
   const insets = useSafeAreaInsets();
   const [html, setHtml] = useState<string | null>(null);
   const [estado, setEstado] = useState<"cargando" | "listo" | "sin_plantilla">("cargando");
@@ -54,7 +70,7 @@ export default function VistaPreviaActa({ visible, datosActa, yaRevisado, onCerr
             <Feather name="x" size={24} color={T.text} />
           </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={styles.titulo}>Vista previa del acta</Text>
+            <Text style={styles.titulo}>{irA === "videos" ? "Videos del acta" : "Vista previa del acta"}</Text>
             <Text style={styles.sub}>
               Así quedará el acta. Pellizca para acercar.{deCache ? " (formato guardado, sin conexión)" : ""}
             </Text>
@@ -83,11 +99,15 @@ export default function VistaPreviaActa({ visible, datosActa, yaRevisado, onCerr
               setBuiltInZoomControls
               setDisplayZoomControls={false}
               scalesPageToFit
+              injectedJavaScript={irA === "videos" ? JS_IR_A_VIDEOS : undefined}
+              allowsInlineMediaPlayback
+              mediaPlaybackRequiresUserAction
               style={{ flex: 1, backgroundColor: "#fff" }}
             />
           )}
         </View>
 
+        {irA !== "videos" && (
         <View style={[styles.pie, { paddingBottom: insets.bottom + 12 }]}>
           <Pressable
             style={styles.checkFila}
@@ -113,6 +133,8 @@ export default function VistaPreviaActa({ visible, datosActa, yaRevisado, onCerr
             <Text style={[styles.btnTxt, !check && { color: T.textSecondary }]}>Volver para firmar</Text>
           </Pressable>
         </View>
+        )}
+        {irA === "videos" && <View style={{ height: insets.bottom }} />}
       </View>
     </Modal>
   );

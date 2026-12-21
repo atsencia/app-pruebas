@@ -53,6 +53,9 @@ export interface VideoItem {
 interface Props {
   videos: VideoItem[];
   onVideosChange: (videos: VideoItem[]) => void;
+  /** Si viene, "Ver video" abre la vista previa del acta (WebView) en vez del
+   *  reproductor propio (expo-video se caía en 1.0.10 por media3 mezclado). */
+  onVerVideo?: (video: VideoItem) => void;
 }
 
 // JPEG del primer cuadro en la caché (se puede regenerar si Android la vacía).
@@ -75,7 +78,7 @@ function formatDuration(ms: number | null): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-export default function VideoPickerSection({ videos, onVideosChange }: Props) {
+export default function VideoPickerSection({ videos, onVideosChange, onVerVideo }: Props) {
   const [cameraPermission, requestCameraPermission] = ImagePicker.useCameraPermissions();
   const [mediaPermission, requestMediaPermission] = ImagePicker.useMediaLibraryPermissions();
 
@@ -315,7 +318,7 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
             <View key={index} style={styles.videoCard}>
               <Pressable
                 style={({ pressed }) => [styles.videoPreview, pressed && { opacity: 0.7 }]}
-                onPress={() => setViendo(video)}
+                onPress={() => (onVerVideo ? onVerVideo(video) : setViendo(video))}
                 disabled={video.procesando}
                 accessibilityRole="button"
                 accessibilityLabel={`Ver video ${index + 1}`}
@@ -422,11 +425,11 @@ export default function VideoPickerSection({ videos, onVideosChange }: Props) {
         </Pressable>
       )}
 
-      <VideoPreviewModal
+      {!onVerVideo && <VideoPreviewModal
         uri={viendo?.uri ?? null}
         titulo={viendo?.filename}
         onClose={() => setViendo(null)}
-      />
+      />}
 
       <Text style={styles.footerText}>
         {videos.length} video{videos.length !== 1 ? "s" : ""} agregados
