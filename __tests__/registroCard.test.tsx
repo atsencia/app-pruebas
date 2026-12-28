@@ -1,6 +1,6 @@
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 
-import { esDevuelta, tipoDe, ESTADO_REVISION } from '../components/RegistroCard';
+import { esDevuelta, estadoDe, tipoDe, ESTADO_REVISION } from '../components/RegistroCard';
 
 test('solo las devueltas al gestor se marcan (y se pueden editar)', () => {
   expect(esDevuelta({ estado_revision: 'devuelta_gestor' } as any)).toBe(true);
@@ -18,4 +18,10 @@ test('todos los estados del backend tienen etiqueta', () => {
 test('tipoDe nunca falla con un tipo desconocido', () => {
   expect(tipoDe('acta_madre')).toBeTruthy();
   expect(tipoDe('inventado')).toBeTruthy();
+});
+
+test('muestra el estado real del backend nuevo y sigue sirviendo con el viejo', () => {
+  expect(estadoDe({ estado_revision: 'en_interventoria', estado_flujo: 'confirmada_pch', estado_etiqueta: 'Confirmada PCH' })?.label).toBe('Confirmada PCH');
+  expect(estadoDe({ estado_revision: 'cerrada' })?.label).toBe('Finalizada');
+  expect(estadoDe({})).toBeNull();
 });

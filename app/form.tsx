@@ -27,6 +27,8 @@ import MapPicker from "../components/MapPicker";
 import PhotoPickerSection from "@/components/PhotoPickerSection";
 import VideoPickerSection from "@/components/VideoPickerSection";
 import ToggleField from "@/components/ToggleField";
+import NoAplicaToggle from "@/components/NoAplicaToggle";
+import { errorNoAplica, hayNoAplica, normalizarNoAplica, type CampoNoAplica, type NoAplica } from "@/lib/noAplica";
 import Colors from "@/constants/colors";
 import { colors as T, INPUT_HEIGHT } from "@/constants/theme";
 import { API_BASE } from "@/constants/api";
@@ -148,9 +150,11 @@ export interface FormData {
   actaMadreUuid: string | null;
   personalSitio: PersonalSitio | null;
   revisionPropietario: { fecha: string } | null;
+  propietarioNoAplica: NoAplica | null;
 }
 
 interface FieldErrors extends ErroresFirmaPropietario {
+  noAplicaMotivo?: string;
   nombre?:    string;
   cedula?:    string;
   direccion?: string;
@@ -449,9 +453,10 @@ export default function FormScreen() {
         if (data.registro?.editable === false) {
           Alert.alert(
             "No se puede editar",
-            data.registro.estado_revision === "cerrada"
-              ? "El acta ya está cerrada."
-              : "Solo se pueden editar las actas que te devuelven.",
+            data.registro.motivo_no_editable
+              ?? (data.registro.estado_revision === "cerrada"
+                ? "El acta ya está finalizada."
+                : "Solo se pueden editar las actas que te devuelven."),
           );
           router.back();
           return;
@@ -490,6 +495,12 @@ export default function FormScreen() {
         setField("servicioTelefono",       f.servicioTelefono       ?? "");
         setField("servicioGas",            f.servicioGas            ?? "");
         setField("servicioOtros",          f.servicioOtros          ?? "");
+        // Hasta la 1.0.11 estos no se cargaban y se perdían al volver a subir.
+        for (const { key } of USOS_ACTUALES) setField(key, f[key] && f[key] !== "N/A" ? f[key] : "");
+        setField("usoGaraje",            f.usoGaraje            ?? "");
+        setField("usoGarajeComercial",   f.usoGarajeComercial   ?? "");
+        setField("usoGarajeResidencial", f.usoGarajeResidencial ?? "");
+        setField("propietarioNoAplica",  f.propietarioNoAplica  ?? null);
         setField("tieneGaraje",          f.tieneGaraje          ?? false);
         setField("cantidadGarajes",      f.cantidadGarajes      ?? "");
         setField("anchoAccesoVehicular", f.anchoAccesoVehicular ?? "");
@@ -520,6 +531,10 @@ export default function FormScreen() {
           if (!f.telefono && fpp.celular) setField("telefono", fpp.celular);
           if (!f.firmaPropietario?.correo && fpp.correo) setField("propCorreo", fpp.correo);
         }
+        // El panel corrigió el acta después de que el dueño firmó: lo que firmó
+        // era otra versión, así que vuelve a revisar y a firmar.
+        const otraFirma = !!data.registro?.corregida_por && !!fpp.firma;
+        if (otraFirma) fpp.firma = null;
         setField("firmaPropietarioPredio", fpp);
         // Las firmas del personal en sitio vienen como "fotos" (evidencia) con
         // tipo firma_sitio: no son fotos del formulario, vuelven a personalSitio.
@@ -527,6 +542,7 @@ export default function FormScreen() {
         setField("fotos", todasFotos.filter((ff) => ff.tipo !== "firma_sitio").map((ff: any) => ({
           uri: urlDelServidor(ff.url), descripcion: ff.descripcion ?? "",
         })));
+        if (!f.personalSitio) setField("personalSitio", PERSONAL_SITIO_VACIO);
         if (f.personalSitio) {
           const urlFirma = (archivo?: string | null) =>
             archivo ? urlDelServidor(todasFotos.find((ff) => ff.nombre === archivo)?.url) ?? null : null;
@@ -541,12 +557,16 @@ export default function FormScreen() {
             interventoria: conUrl(f.personalSitio.interventoria, PERSONAL_SITIO_VACIO.interventoria),
           });
         }
-        setField("revisionPropietario", f.revisionPropietario ?? null);
+        setField("revisionPropietario", otraFirma ? null : f.revisionPropietario ?? null);
+        if (otraFirma) {
+          Alert.alert("Hay que firmar otra vez",
+            `${data.registro.corregida_por} corrigió el acta después de que el propietario firmó. Revísenla juntos y pídele la firma de nuevo.`);
+        }
         setField("fotosFachada", data.multimedia?.fotosFachada?.map((ff: any) => ({
           uri: urlDelServidor(ff.url), descripcion: ff.descripcion ?? "",
         })) ?? []);
         setField("videos", data.multimedia?.videos?.map((v: any) => ({
-          uri: urlDelServidor(v.url), thumbnail: null, duration: null, filename: v.nombre,
+          uri: urlDelServidor(v.url), thumbnail: null, duration: null, filename: v.nombre, descripcion: v.descripcion,
         })) ?? []);
         // Sin esto, al re-subir el acta el datos.json nuevo salía sin los
         // documentos anexos que ya tenía.
@@ -591,7 +611,16 @@ export default function FormScreen() {
     // en una zona nombre/cédula/dirección vienen precargados del encabezado: no cuentan
     (!esZona && [form.nombre, form.cedula, form.direccion].some(t => (t ?? '').trim() !== ''));
 
-  const conConfirmacion = (empezar: () => void) => {
+  // Empezó otra acta: la devuelta que tenía abierta queda libre para PowerChina
+  // y Social. Sin señal no pasa nada: el turno se vence solo.
+  const soltarTurnos = () => {
+    fetch(`${API_BASE}/api/turnos/soltar`, {
+      method: "POST", headers: { Authorization: `Bearer ${user?.token}` },
+    }).catch(() => {});
+  };
+
+  const conConfirmacion = (accion: () => void) => {
+    const empezar = () => { soltarTurnos(); accion(); };
     if (!formTieneDatos()) { empezar(); return; }
     Alert.alert(
       'Descartar el formulario actual',
@@ -731,6 +760,7 @@ export default function FormScreen() {
   const empezarActa = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setField('iniciado', true);
+    soltarTurnos();
   };
 
   // Una zona es del mismo tipo que su acta madre: si la madre es la del lote
@@ -782,14 +812,41 @@ export default function FormScreen() {
     return base;
   };
 
+  // Datos del dueño que no aplican: al marcar uno se borra lo escrito.
+  const na: NoAplica = form.propietarioNoAplica ?? {};
+  const marcarNoAplica = (campo: CampoNoAplica, v: boolean) => {
+    set("propietarioNoAplica", { ...na, [campo]: v });
+    if (!v) return;
+    if (campo === "cedula") { set("cedula", ""); limpiarError("cedula"); }
+    // En una zona del lote el dato es el de su residente, no el del encabezado.
+    else if (encabezadoColapsado) setFirmaProp(campo, "");
+    else setPropietario(campo === "celular" ? "telefono" : "propCorreo", "");
+  };
+  const campoMotivoNoAplica = hayNoAplica(na) && (
+    <Field label="Por qué no aplica" error={errors.noAplicaMotivo}>
+      <Input style={[styles.input, errors.noAplicaMotivo && styles.inputError]}
+        placeholder="Ej. no quiso dar el correo" placeholderTextColor={C.textSecondary}
+        value={na.motivo ?? ""}
+        onChangeText={(v) => { set("propietarioNoAplica", { ...na, motivo: v }); limpiarError("noAplicaMotivo"); }} />
+    </Field>
+  );
+
   // ── Validación ──────────────────────────────
  const validate = (): boolean => {
   const e: FieldErrors = {};
 
-  if (!esZona) {
+  // En un acta devuelta la cabecera está bloqueada (la corrige el panel):
+  // exigirla acá dejaría al gestor sin poder subirla.
+  if (!isEditing) {
+    const errNa = errorNoAplica(form.propietarioNoAplica);
+    if (errNa) e.noAplicaMotivo = errNa;
+  }
+  if (!esZona && !isEditing) {
     // estos campos solo son requeridos si NO es zona
     if (!(form.nombre ?? '').trim())    e.nombre    = 'El nombre es requerido';
-    if (!(form.cedula ?? '').trim()) {
+    if (na.cedula) {
+      // marcada "No aplica"
+    } else if (!(form.cedula ?? '').trim()) {
       e.cedula = 'La cédula es requerida';
     } else if (!/^\d{6,12}$/.test((form.cedula ?? '').trim())) {
       e.cedula = 'La cédula debe tener entre 6 y 12 dígitos';
@@ -886,6 +943,9 @@ export default function FormScreen() {
     // evidencia y deja aquí solo el nombre del archivo.
     personalSitio,
     revisionPropietario: form.revisionPropietario ?? null,
+    propietarioNoAplica: normalizarNoAplica(form.propietarioNoAplica),
+    // Avisa al servidor que esta versión sí carga los usos al editar.
+    usosCargados: true,
     fotosCount:        form.fotos.length,
     fotosFachadaCount: form.fotosFachada.length,
     videosCount:       form.videos.length,
@@ -927,7 +987,7 @@ export default function FormScreen() {
         georef:        { latitud: form.latitud, longitud: form.longitud },
         fotos:         form.fotos,
         fotosFachada:  form.fotosFachada,
-        videos:        form.videos.map((v: any) => ({ uri: v.uri })),
+        videos:        form.videos.map((v: any) => ({ uri: v.uri, descripcion: v.descripcion })),
         documentosAdicionales,
         extra:         buildDatos(), //lo q dice el pana claudio
         // Un acta madre nueva sale con su UUID ya fijo, para guardarlo en el
@@ -1031,7 +1091,7 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
   // ─────────────────────────────────────────────
   // Progreso del acta: mismas condiciones "completo" que usan las secciones.
   const progresoSecciones = [
-    !!((form.nombre ?? "").trim() && (form.cedula ?? "").trim() && (form.direccion ?? "").trim()),
+    !!((form.nombre ?? "").trim() && ((form.cedula ?? "").trim() || na.cedula) && (form.direccion ?? "").trim()),
     form.latitud !== null || form.fotosFachada.length > 0 || !!(form.acabadosPisos ?? "").trim() || !!(form.estadoFachada ?? "").trim(),
     ...(esMadre ? [] : [form.fotos.length > 0]),
     faltantesPersonalSitio(personalSitio).length === 0,
@@ -1263,8 +1323,9 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               }}
               keyboardType="numeric"
               maxLength={12}
-              editable={!isEditing}
+              editable={!isEditing && !na.cedula}
             />
+            <NoAplicaToggle dato="Cédula" value={!!na.cedula} disabled={isEditing} onChange={(v) => marcarNoAplica("cedula", v)} />
           </Field>
 
           <Field label="Celular">
@@ -1276,8 +1337,9 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               onChangeText={(v) => { if (!isEditing) setPropietario("telefono", v.replace(/\D/g, "")); }}
               keyboardType="phone-pad"
               maxLength={15}
-              editable={!isEditing}
+              editable={!isEditing && !na.celular}
             />
+            <NoAplicaToggle dato="Celular" value={!!na.celular} disabled={isEditing} onChange={(v) => marcarNoAplica("celular", v)} />
           </Field>
 
           <Field label="Correo electrónico">
@@ -1288,9 +1350,11 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               value={form.propCorreo}
               onChangeText={(v) => { if (!isEditing) setPropietario("propCorreo", v.trim()); }}
               keyboardType="email-address"
-              editable={!isEditing}
+              editable={!isEditing && !na.correo}
             />
+            <NoAplicaToggle dato="Correo" value={!!na.correo} disabled={isEditing} onChange={(v) => marcarNoAplica("correo", v)} />
           </Field>
+          {campoMotivoNoAplica}
 
           {esMadre && (
             <InfoBox text="El dueño no firma aquí: al final, Social le envía desde el panel un solo link (&quot;Firmas del lote&quot;) a este celular o correo, y con esa firma quedan firmadas esta acta y todas sus zonas." />
@@ -1366,13 +1430,16 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
               <Input style={styles.input} placeholder="Ej. 3001234567" placeholderTextColor={C.textSecondary}
                 value={form.firmaPropietarioPredio.celular}
                 onChangeText={(v) => setFirmaProp("celular", v.replace(/\D/g, ""))}
-                keyboardType="phone-pad" maxLength={15} />
+                keyboardType="phone-pad" maxLength={15} editable={!na.celular} />
+              <NoAplicaToggle dato="Celular" value={!!na.celular} onChange={(v) => marcarNoAplica("celular", v)} />
             </Field>
             <Field label="Correo electrónico">
               <Input style={styles.input} placeholder="propietario@correo.com" placeholderTextColor={C.textSecondary}
                 value={form.firmaPropietarioPredio.correo} onChangeText={(v) => setFirmaProp("correo", v.trim())}
-                keyboardType="email-address" />
+                keyboardType="email-address" editable={!na.correo} />
+              <NoAplicaToggle dato="Correo" value={!!na.correo} onChange={(v) => marcarNoAplica("correo", v)} />
             </Field>
+            {campoMotivoNoAplica}
           </Section>
         )}
 

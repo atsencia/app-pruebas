@@ -46,6 +46,7 @@ observacionesProfesional: "",  // ← agrégala de vuelta
   personalSitio: null,          // ver PERSONAL_SITIO_VACIO en components/PersonalSitioSection
   // El propietario revisó la vista previa del acta antes de firmar.
   revisionPropietario: null,    // { fecha: ISO } | null
+  propietarioNoAplica: null,    // ver lib/noAplica.ts
 };
 
 export const useFormStore = create(
@@ -70,7 +71,7 @@ export const useFormStore = create(
 // ─────────────────────────────────────────────
 
 export const CAMPOS_TEMPLATE = [
-  'nombre', 'cedula', 'direccion', 'telefono', 'propCorreo',
+  'nombre', 'cedula', 'direccion', 'telefono', 'propCorreo', 'propietarioNoAplica',
   'tieneZona', 'zonaDesc',
   'interNombre', 'interCargo', 'interCorreo',
   'longitudFrenteYFondo', 'numeroPisos', 'estrato', 'anioConstruccion', 'estaOcupada',
@@ -161,7 +162,7 @@ export const versionesDeLote = (lote) => {
 };
 
 // Valor vacío de los campos de la cabecera que no son texto.
-const CAMPOS_NO_TEXTO = { estaOcupada: false, tieneGaraje: false, latitud: null, longitud: null };
+const CAMPOS_NO_TEXTO = { propietarioNoAplica: null, estaOcupada: false, tieneGaraje: false, latitud: null, longitud: null };
 
 // Cabecera del lote a partir del formulario de un acta ya subida (el
 // `acta` de GET /api/registros/:uuid/acta). Mismo mapeo que usa form.tsx

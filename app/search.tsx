@@ -41,6 +41,10 @@ export type Registro = {
   // devuelta_interventoria, confirmada_interventoria, cerrada). Puede faltar
   // si el backend es una versión anterior.
   estado_revision?: string;
+  // Estado real y su nombre (backend de dic 2026). estado_revision trae solo
+  // los 6 de siempre, para los app viejos.
+  estado_flujo?: string;
+  estado_etiqueta?: string;
   nota_revision?: string | null;
 };
 

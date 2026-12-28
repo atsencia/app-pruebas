@@ -28,12 +28,25 @@ export const ESTADO_REVISION: Record<string, { label: string; tono: "ok" | "pend
   en_interventoria:         { label: "En revisión de interventoría", tono: "pend"   },
   devuelta_interventoria:   { label: "En revisión de Social",        tono: "pend"   },
   confirmada_interventoria: { label: "Confirmada por interventoría", tono: "ok"     },
-  cerrada:                  { label: "Cerrada",                      tono: "ok"     },
+  // Solo llegan en estado_flujo (backend de dic 2026).
+  corregida:                { label: "Corregida",                    tono: "ok"     },
+  confirmada_pch:           { label: "Confirmada PCH",               tono: "pend"   },
+  recibida_social:          { label: "Recibida Gestión Social",      tono: "pend"   },
+  confirmada_social:        { label: "Confirmada Gestión Social",    tono: "pend"   },
+  cerrada:                  { label: "Finalizada",                      tono: "ok"     },
 };
 
-export function EstadoChip({ estado }: { estado?: string }) {
-  if (!estado) return null;
-  const e = ESTADO_REVISION[estado] ?? { label: estado, tono: "neutro" as const };
+/** Estado que se muestra: el real si el backend lo manda. */
+export function estadoDe(r: Pick<Registro, "estado_revision" | "estado_flujo" | "estado_etiqueta">) {
+  const clave = r.estado_flujo ?? r.estado_revision;
+  if (!clave) return null;
+  const e = ESTADO_REVISION[clave];
+  return { label: r.estado_etiqueta ?? e?.label ?? clave, tono: e?.tono ?? ("neutro" as const) };
+}
+
+export function EstadoChip({ registro }: { registro: Registro }) {
+  const e = estadoDe(registro);
+  if (!e) return null;
   const estilo = { ok: chip.ok, pend: chip.pend, error: chip.error, neutro: chip.neutro }[e.tono];
   return (
     <View style={[chip.base, estilo]}>
@@ -87,7 +100,7 @@ export default function RegistroCard({ registro, onEnviarLink }: Props) {
 
       {!!registro.estado_revision && (
         <View style={{ flexDirection: "row" }}>
-          <EstadoChip estado={registro.estado_revision} />
+          <EstadoChip registro={registro} />
         </View>
       )}
 

@@ -56,7 +56,7 @@ export default function RegistroDetailSheet({ visible, registro, onClose }: Prop
           <View style={[styles.badge, { backgroundColor: tipo.bg }]}>
             <Text style={styles.badgeText}>{tipo.label}</Text>
           </View>
-          <EstadoChip estado={registro.estado_revision} />
+          <EstadoChip registro={registro} />
         </View>
 
         <Text style={styles.nombre}>{registro.nombre || "Sin nombre"}</Text>
@@ -94,7 +94,7 @@ export default function RegistroDetailSheet({ visible, registro, onClose }: Prop
             <Feather name="lock" size={18} color={T.textSecondary} />
             <Text style={styles.btnBloqTxt}>
               {registro.estado_revision === "cerrada"
-                ? "Acta cerrada: no se puede editar"
+                ? "Acta finalizada: no se puede editar"
                 : "Solo se editan las actas devueltas"}
             </Text>
           </View>
