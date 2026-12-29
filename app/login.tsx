@@ -16,6 +16,7 @@ import * as Haptics from "expo-haptics";
 import { useAuth } from "@/contexts/AuthContext";
 import Colors from "@/constants/colors";
 import { API_BASE } from "@/constants/api";
+import Constants from "expo-constants";
 
 const C = Colors.light;
 
@@ -170,7 +171,7 @@ export default function LoginScreen() {
           </View>
         </View>
 
-        <Text style={styles.version}>v2.2.3 — Sencia</Text>
+        <Text style={styles.version}>v{Constants.expoConfig?.version ?? "?"} — Sencia</Text>
       </KeyboardAwareScrollView>
     </View>
   );
