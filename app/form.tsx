@@ -27,8 +27,10 @@ import MapPicker from "../components/MapPicker";
 import PhotoPickerSection from "@/components/PhotoPickerSection";
 import VideoPickerSection from "@/components/VideoPickerSection";
 import ToggleField from "@/components/ToggleField";
+import DireccionInput from "@/components/DireccionInput";
 import NoAplicaToggle from "@/components/NoAplicaToggle";
 import { errorNoAplica, hayNoAplica, normalizarNoAplica, type CampoNoAplica, type NoAplica } from "@/lib/noAplica";
+import { errorDireccion } from "@/lib/direccion";
 import Colors from "@/constants/colors";
 import { colors as T, INPUT_HEIGHT } from "@/constants/theme";
 import { API_BASE } from "@/constants/api";
@@ -851,7 +853,8 @@ export default function FormScreen() {
     } else if (!/^\d{6,12}$/.test((form.cedula ?? '').trim())) {
       e.cedula = 'La cédula debe tener entre 6 y 12 dígitos';
     }
-    if (!(form.direccion ?? '').trim()) e.direccion = 'La dirección es requerida';
+    const errDir = errorDireccion(form.direccion);
+    if (errDir) e.direccion = errDir;
   }
 
   // Dueño que no firma (motivo) o que firma con asistencia (datos de quien asiste).
@@ -1361,21 +1364,12 @@ const handleAplicarTemplate = (campos: Record<string, any>) => {
           )}
 
           <Field label="Dirección" error={errors.direccion}>
-            <Input
-              style={[styles.input, styles.inputMultiline, errors.direccion && styles.inputError, isEditing && styles.inputLocked]}
-              placeholder="Calle, número, barrio, ciudad..."
-              autoCorrect={false}
-              placeholderTextColor={C.textSecondary}
-              value={form.direccion}
-              onChangeText={(v) => {
-                if (isEditing) return;
-                set("direccion", v);
-                if (errors.direccion) setErrors((e) => ({ ...e, direccion: undefined }));
-              }}
-              multiline
-              numberOfLines={3}
-              editable={!isEditing}
-            />
+            {isEditing ? (
+              <Input style={[styles.input, styles.inputLocked]} value={form.direccion} multiline editable={false} />
+            ) : (
+              <DireccionInput value={form.direccion ?? ""} error={!!errors.direccion}
+                onChange={(v) => { set("direccion", v); limpiarError("direccion"); }} />
+            )}
           </Field>    
 
           {/* ZONA / APARTAMENTO — no aplica dentro de una acta "Por Zona" */}
