@@ -68,7 +68,7 @@ function ItemCard({
           <MetaChip icon="refresh-cw" label={`${item.reintentos} intento${item.reintentos > 1 ? 's' : ''}`} color="#DD6B20" />
         )}
         {(item.estado === 'pendiente' || item.estado === 'error') && item.proximoIntento > Date.now() && (
-          <MetaChip icon="clock" label={`${item.fallasRed ? 'Sin señal · ' : ''}reintenta ${new Date(item.proximoIntento).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`} color="#DD6B20" />
+          <MetaChip icon="clock" label={`${item.errorCorto ? `${item.errorCorto} · ` : ''}reintenta ${new Date(item.proximoIntento).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`} color="#DD6B20" />
         )}
       </View>
       {item.estado !== 'completado' && (
@@ -78,10 +78,10 @@ function ItemCard({
       )}
 
       {/* Error */}
-      {item.estado === 'error' && item.ultimoError && (
+      {(item.estado === 'error' || item.estado === 'pendiente') && item.ultimoError && (
         <View style={styles.errorBox}>
           <Feather name="alert-triangle" size={12} color="#DC2626" />
-          <Text style={styles.errorText} numberOfLines={2}>{item.ultimoError}</Text>
+          <Text style={styles.errorText} numberOfLines={4}>{item.ultimoError}</Text>
         </View>
       )}
 

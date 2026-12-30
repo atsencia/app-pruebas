@@ -15,6 +15,7 @@ import {
 import { subirFormularioFTP, validarSubidaBackend, generarIDUnico } from './FtpuploadServices';
 import { borrarRespaldo, limpiarRespaldosHuerfanos } from './respaldoLocal';
 import { limpiarMediosHuerfanos } from './medios';
+import { explicarErrorSubida } from '@/lib/errorSubida';
 
 // ── Imports opcionales (no disponibles en Expo Go / web) ─────
 let BackgroundFetch = null;
@@ -261,26 +262,20 @@ async function procesarItem(item) {
   } catch (error) {
     console.error('[QueueWorker] Error en item', item.id, ':', error.message);
 
-    const msg = String(error?.message ?? '').toLowerCase();
-    const esSinConexion =
-      /timeout|timed out|network|conexi|socket|econn|etimedout|reset|closed|cerr|abort|unreachable|host|dns|offline|internet|521|502|503|504/.test(msg) ||
-      !(await hayConexion());
-
-    const actualizado = await incrementarReintentos(item.id, error.message, { esRed: esSinConexion });
+    const hayInternet = await hayConexion();
+    const { esRed, corto, texto } = explicarErrorSubida(error?.message, hayInternet);
+    const actualizado = await incrementarReintentos(item.id, texto, { esRed, corto });
 
     notificar({
       tipo:       'error',
       id:         item.id,
-      mensaje:    error.message,
+      mensaje:    texto,
       reintentos: actualizado?.reintentos ?? 0,
       definitivo: actualizado?.estado === ESTADO.ERROR,
-      esTimeout:  esSinConexion,
+      esTimeout:  esRed,
     });
 
-    if (esSinConexion) {
-      const sigue = await hayConexion();
-      if (!sigue) notificar({ tipo: 'sin_conexion' });
-    }
+    if (!hayInternet) notificar({ tipo: 'sin_conexion' });
 
   } finally {
     _enProceso.delete(item.id);
@@ -348,7 +343,7 @@ async function tick() {
       await incrementarReintentos(
         item.id,
         'Subida interrumpida (la app se cerró o pasó a segundo plano durante la transferencia). Reintentando...',
-        { esRed: true }
+        { esRed: true, corto: 'Se interrumpió' }
       );
       notificar({ tipo: 'huerfano_recuperado', id: item.id });
     }

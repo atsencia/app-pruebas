@@ -14,6 +14,8 @@ export function useUploadQueue() {
     total: 0, pendientes: 0, subiendo: 0, completados: 0, errores: 0, items: [],
   });
 
+  const [sinRed, setSinRed] = useState(false);
+
   const refrescar = useCallback(async () => {
     const s = await obtenerEstadisticas();
     setStats(s);
@@ -24,6 +26,7 @@ export function useUploadQueue() {
     refrescar(); // carga inicial
 
     const unsub = suscribir(async (evento) => {
+      setSinRed(evento?.tipo === 'sin_conexion');
       // Cualquier evento del worker → refrescar estadísticas
       await refrescar();
     });
@@ -71,7 +74,7 @@ export function useUploadQueue() {
   const verificando = stats.items.filter(i => i.estado === 'verificando');
   const errores     = stats.items.filter(i => i.estado === 'error');
   const completados = stats.items.filter(i => i.estado === 'completado');
-  const sinConexion = stats.subiendo === 0 && stats.pendientes > 0;
+  const sinConexion = sinRed && stats.subiendo === 0 && stats.pendientes > 0;
 
   return {
     ...stats,

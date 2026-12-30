@@ -127,13 +127,14 @@ export async function actualizarEstado(id, estado, extras = {}) {
 const ESPERAS_RED_MS = [30_000, 60_000, 120_000, 300_000, 600_000];
 export const ESPERA_ERROR_MS = 30 * 60_000;
 
-export async function incrementarReintentos(id, mensajeError, { esRed = false } = {}) {
+export async function incrementarReintentos(id, mensajeError, { esRed = false, corto = null } = {}) {
   const cola = await leerCola();
   const idx  = cola.findIndex((i) => i.id === id);
   if (idx === -1) return;
 
   const item = cola[idx];
   item.ultimoError = mensajeError;
+  item.errorCorto  = corto;
   item.ultimoIntento = new Date().toISOString();
   if (esRed) {
     item.fallasRed = (item.fallasRed ?? 0) + 1;
